@@ -540,7 +540,7 @@ function attachBody(person, gltf, motion) {
 const _v = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new (window.THREE.Vector3)()), _q = [0, 1, 2, 3].map(() => new (window.THREE.Quaternion)()), _m = [new (window.THREE.Matrix4)(), new (window.THREE.Matrix4)()];
 const GRIPS = { // weapon space: +z to the muzzle, +y up, +x to the shooter's left; F = knuckle direction, N = palm faces
   rifle: { r: [-0.016, -0.04, 0.3], rF: [0.25, -0.8, 0.55], rN: [1, 0, 0], l: [0.004, -0.06, 0.62], lF: [-0.75, 0.2, 0.62], lN: [0, 1, 0], eyeZ: 0.2, fpZ: 0.12 },
-  shotgun: { r: [-0.016, -0.065, 0.3], rF: [0.25, -0.8, 0.55], rN: [1, 0, 0], l: [0.004, -0.02, 0.64], lF: [-0.75, 0.2, 0.62], lN: [0, 1, 0], eyeZ: 0.16, fpZ: 0.03 },
+  shotgun: { r: [-0.016, -0.065, 0.3], rF: [0.25, -0.8, 0.55], rN: [1, 0, 0], l: [0.004, -0.02, 0.64], lF: [-0.75, 0.2, 0.62], lN: [0, 1, 0], eyeZ: 0.16, fpZ: -0.03 },
   handgun: { r: [-0.012, -0.045, 0.005], rF: [0.3, -0.75, 0.45], rN: [1, 0, 0], l: [0.03, -0.06, 0.0], lF: [-0.35, -0.55, 0.6], lN: [-1, 0.2, 0], eyeZ: -0.55, fpZ: -0.6 },
 };
 function eyePos(person, out) {
@@ -600,7 +600,7 @@ function holdGun(person, gh, st, s, dt) {
   const qa = basisQ(D, new T3.Vector3(0, 1, 0).addScaledVector(D, -D.y).normalize().lerp(new T3.Vector3(0, 1, 0), 0).normalize(), new T3.Quaternion());
   const upA = new T3.Vector3(0, 1, 0).applyQuaternion(qa);
   const kick = st.recoil || 0;
-  const pa = eye.clone().addScaledVector(D, -((person.fp ? G.fpZ : G.eyeZ) + kick * 0.05)).addScaledVector(upA, -((gun.userData.eye || 0.07) + (person.fp ? 0.012 : 0)));
+  const pa = eye.clone().addScaledVector(D, -((person.fp ? G.fpZ : G.eyeZ) + kick * 0.05)).addScaledVector(upA, -((gun.userData.eye || 0.07) + (person.fp ? 0.02 : 0)));
   if (kick > 0) qa.multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(1, 0, 0), -kick * 0.09));
   // low ready: butt by the right shoulder, muzzle down and across the body
   let sh = new T3.Vector3(-0.17, person.av.height * 0.8, 0.02);
