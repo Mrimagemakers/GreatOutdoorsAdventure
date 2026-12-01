@@ -109,6 +109,75 @@
         }
       ],
       "verification": "SHA-256 recorded at commit"
+    },
+    {
+      "id": "goa-unity-nature-v1",
+      "version": 1,
+      "license": "Unity Asset Store Standard EULA (Environmental Asset Pack by Joshua Pearson; Trees Collection Asset PBR by Marcin's Assets, birch textures by Textures.com); acquired by the project owner; embedded in the game only",
+      "source": "https://assetstore.unity.com/",
+      "files": [
+        {
+          "path": "nature/birch.glb",
+          "sha256": "0b97389e6cf4cad06f1dcc9391e85b18882e28b667f112fcd1678e1e8ee89f47",
+          "bytes": 501700
+        },
+        {
+          "path": "nature/rocks.glb",
+          "sha256": "ea48781a67d0e84284c77f28cd3edd68e0b59ca7ecc5f9519b05a46510ff3ce0",
+          "bytes": 2046684
+        },
+        {
+          "path": "nature/plants.glb",
+          "sha256": "bbd508246723fb159a10df077e8ba98c30b719ad9ece03c683443250797ca873",
+          "bytes": 491828
+        },
+        {
+          "path": "nature/snags.glb",
+          "sha256": "0088831ea8159b22fba5a1a4b251e7699f5d47ddd5dedb1f2c8bd5e938715fe5",
+          "bytes": 3230632
+        },
+        {
+          "path": "tex/meadow.jpg",
+          "sha256": "7a0cc636d0723b6eabb549199c27bf3e62be1be31dd7d47bd6778409ba5a229f",
+          "bytes": 630182
+        },
+        {
+          "path": "tex/meadow_n.jpg",
+          "sha256": "647aeb5f16937889e8aaa996399cd676c8113744610af908ee2ebaa464f597ab",
+          "bytes": 499251
+        },
+        {
+          "path": "tex/meadow_dry.jpg",
+          "sha256": "685f0e614bdc624fb20a161d742662d7fe96a179c81b4f4a0826957b598894f2",
+          "bytes": 610156
+        },
+        {
+          "path": "tex/meadow_dry_n.jpg",
+          "sha256": "6480928ab3ea18f09cd57acc0c5acf62082865038bbbff886ffe179a924f7853",
+          "bytes": 681173
+        },
+        {
+          "path": "tex/trail.jpg",
+          "sha256": "1aab2b95c944df3a4c252ff17fa85b2f30ecc36df50a3a974720062e706b2b19",
+          "bytes": 579593
+        },
+        {
+          "path": "tex/trail_n.jpg",
+          "sha256": "1df8949f78240a4440fd68e276d0de2d33f628cdb7e278807954bc5630a27ec7",
+          "bytes": 520003
+        },
+        {
+          "path": "tex/scree.jpg",
+          "sha256": "a03d471ec36453a71c50c18b62e5ef38ceaffac3bbd43c493fbd2c83eda7edd6",
+          "bytes": 606060
+        },
+        {
+          "path": "tex/scree_n.jpg",
+          "sha256": "7557877bb3d5f71ad61ec389296b5eed50f4c307b78b6cdd6fb5e1b244b593ee",
+          "bytes": 684691
+        }
+      ],
+      "verification": "Converted from the owner's downloaded .unitypackage files on 2026-12-01 (FBX2glTF, gltf-transform); runtime rendering checked"
     }
   ]
 }

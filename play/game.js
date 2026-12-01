@@ -241,11 +241,12 @@ function tex(url, color = true, rep = true) {
 }
 function progress() { const el = $('loading'); if (el && !ready) el.textContent = `${Math.round(loaded / Math.max(1, pending) * 100)}%`; }
 const TX = {
-  gG: tex('assets/tex/grass_green.jpg'), gD: tex('assets/tex/grass_dry.jpg'), dirt: tex('assets/tex/dirt.jpg'), grav: tex('assets/tex/gravel.jpg'),
+  // meadow, dry meadow, trail dirt and scree: photo-scanned ground from the Environmental Asset Pack (Joshua Pearson)
+  gG: tex('assets/tex/meadow.jpg'), gD: tex('assets/tex/meadow_dry.jpg'), dirt: tex('assets/tex/trail.jpg'), grav: tex('assets/tex/scree.jpg'),
   rock: tex('assets/tex/rock.jpg'), snow: tex('assets/tex/snow.jpg'), asp: tex('assets/tex/asphalt.jpg'), snowRoad: tex('assets/tex/snowroad.jpg'),
   // retexture: a matching normal map for every ground surface, so pebbles, cracks, grass and snow crust catch the light
-  gGN: tex('assets/tex/grass_green_n.jpg', false), gDN: tex('assets/tex/grass_dry_n.jpg', false), dirtN: tex('assets/tex/dirt_n.jpg', false),
-  gravN: tex('assets/tex/gravel_n.jpg', false), rockN: tex('assets/tex/rock_n.jpg', false), snowN: tex('assets/tex/snow_n.jpg', false),
+  gGN: tex('assets/tex/meadow_n.jpg', false), gDN: tex('assets/tex/meadow_dry_n.jpg', false), dirtN: tex('assets/tex/trail_n.jpg', false),
+  gravN: tex('assets/tex/scree_n.jpg', false), rockN: tex('assets/tex/rock_n.jpg', false), snowN: tex('assets/tex/snow_n.jpg', false),
   aspN: tex('assets/tex/asphalt_n.jpg', false), snowRoadN: tex('assets/tex/snowroad_n.jpg', false),
   pine: tex('assets/sprites/pine.webp', true, false), pineSnow: tex('assets/sprites/pine_snow.webp', true, false),
   pine2: tex('assets/sprites/pine2.webp', true, false), grass: tex('assets/sprites/grass_clump.webp', true, false),
@@ -852,9 +853,9 @@ function updateTreeRange() {
 // ---------------------------------------------------------------- 3D trees near the camera
 // The forest close to the road is made of real modelled trees, lit and shadowed for real, that move in the wind and
 // carry snow on their upper faces. Past the circle the billboards take over. The circle is the 3D tree distance setting.
-const TREE3D_FILES = { spruce: 'assets/trees/sketchfab/pine-forest-lod2.glb', pine: 'assets/trees/sketchfab/pine-forest-lod2.glb' };
-const TREE3D_PREFIX = {spruce:'Pine_large_1_LOD2_',pine:'Pine_big_2_LOD2_'};
-const KIND3D = ['spruce', 'pine', 'spruce', null]; // birch stays a billboard: its airy crown reads better as a photograph
+const TREE3D_FILES = { spruce: 'assets/trees/sketchfab/pine-forest-lod2.glb', pine: 'assets/trees/sketchfab/pine-forest-lod2.glb', birch: 'assets/nature/birch.glb' };
+const TREE3D_PREFIX = {spruce:'Pine_large_1_LOD2_',pine:'Pine_big_2_LOD2_',birch:''};
+const KIND3D = ['spruce', 'pine', 'spruce', 'birch']; // birch: a modelled white birch from the Trees Collection (Marcin's Assets); winter birch stays a billboard
 const KIND3D_W = [1.3, 1.0, 1.0, 1.0]; // width multiplier per billboard kind
 const near3d = { models: {}, meshes: [null, null, null, null], x: 1e9, z: 1e9, sig: '', ready: false };
 function tree3dMaterial(src, leafy) {
@@ -899,12 +900,12 @@ async function loadTrees3D() {
         const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.computeBoundingBox();bounds.union(geometry.boundingBox);parts.push({geometry,material:o.material});});
       if(!parts.length)throw new Error('No matching tree meshes');
       const center=bounds.getCenter(new T.Vector3()),scale=1/(bounds.max.y-bounds.min.y),geometries=[],materials=[];
-      for(const part of parts){let geo=part.geometry;geo.translate(-center.x,-bounds.min.y,-center.z);geo.scale(scale,scale,scale);if(geo.index)geo=geo.toNonIndexed();for(const attribute of Object.keys(geo.attributes))if(!['position','normal','uv'].includes(attribute))geo.deleteAttribute(attribute);geometries.push(geo);materials.push(tree3dMaterial(part.material,false));}
+      for(const part of parts){let geo=part.geometry;geo.translate(-center.x,-bounds.min.y,-center.z);geo.scale(scale,scale,scale);if(geo.index)geo=geo.toNonIndexed();for(const attribute of Object.keys(geo.attributes))if(!['position','normal','uv'].includes(attribute))geo.deleteAttribute(attribute);geometries.push(geo);materials.push(tree3dMaterial(part.material,name==='birch'));}
       const geo=T.mergeGeometries(geometries,true);if(!geo)throw new Error('Tree geometry merge failed');geo.computeBoundingSphere();
       near3d.models[name]={geo,mat:materials,w:Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z)*scale};
-    }catch(error){console.warn('Sketchfab tree unavailable; keeping existing billboard forest.',name,error.message);}
+    }catch(error){console.warn('3D tree unavailable; keeping the billboard forest.',name,error.message);}
   }));
-  for(let k=0;k<4;k++){const md=KIND3D[k]&&(near3d.models[KIND3D[k]]||near3d.models.spruce);if(!md)continue;const im=new T.InstancedMesh(md.geo,md.mat,900);im.count=0;im.frustumCulled=false;im.castShadow=im.receiveShadow=true;im.userData.w=md.w;scene.add(im);near3d.meshes[k]=im;}
+  for(let k=0;k<4;k++){const md=KIND3D[k]&&(near3d.models[KIND3D[k]]||(KIND3D[k]==='birch'?null:near3d.models.spruce));if(!md)continue;const im=new T.InstancedMesh(md.geo,md.mat,900);im.count=0;im.frustumCulled=false;im.castShadow=im.receiveShadow=true;im.userData.w=md.w;scene.add(im);near3d.meshes[k]=im;}
   near3d.ready=true;near3d.sig='';window.GOALocations?.addForest?.();
 }
 const n3m = new T.Matrix4(), n3q = new T.Quaternion(), n3s = new T.Vector3(), n3p = new T.Vector3(), n3y = new T.Vector3(0, 1, 0);
@@ -959,6 +960,7 @@ function buildGrass(n) {
 }
 const gm = new T.Matrix4(), gq = new T.Quaternion(), gs = new T.Vector3(), gp = new T.Vector3();
 function updateGrass(cx, cz, force) {
+  updatePlants(cx, cz, force);
   if (!grass) return;
   const sx = Math.round(cx / 8) * 8, sz = Math.round(cz / 8) * 8;
   if (!force && sx === grassCenter.x && sz === grassCenter.z) return;
@@ -1002,8 +1004,8 @@ function roadside(r, minOff, maxOff, roadId = -1) {
   const x = f.p.x + f.nx * off * side, z = f.p.z + f.nz * off * side;
   return { x, z, y: terrainH(x, z), ang: Math.atan2(f.tx, f.tz), i, R, side, f };
 }
-function rockMaterial() {
-  const m = new T.MeshStandardMaterial({ map: TX.rock, roughness: 0.92, metalness: 0 });
+function rockMaterial(map = TX.rock, normalMap = null) {
+  const m = new T.MeshStandardMaterial({ map, normalMap, roughness: 0.92, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;')
@@ -1024,11 +1026,144 @@ const SIGN_DRAW = (lines) => (g, w, h) => {
     g.strokeStyle = '#f0e8d8'; g.lineWidth = 5; g.stroke();
   });
 };
+// ---------------------------------------------------------------- Environmental Asset Pack: scanned rocks, ferns, reeds and dead snags
+// Photo-scanned models by Joshua Pearson (Unity Asset Store, Standard EULA), converted and compressed for the browser.
+// The rocks take over the procedural boulders' places; ferns and leafy plants follow the camera with the grass; reeds
+// grow along the waterline; a few dead snags stand out on the meadows. Everything falls back to what was there before.
+let propRocks = null;
+const plantSys = { meshes: [], base: null, n: 0, x: 1e9, z: 1e9, ready: false };
+function packParts(gltf, id) {
+  const node = gltf?.scene.getObjectByName(id); if (!node) return null;
+  gltf.scene.updateMatrixWorld(true);
+  const geos = [], mats = [];
+  node.traverse((o) => {
+    if (!o.isMesh) return;
+    let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed();
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
+    geos.push(g); mats.push(o.material);
+  });
+  if (!geos.length) return null;
+  const geo = T.mergeGeometries(geos, true); geo.computeBoundingBox();
+  return { geo, mats, box: geo.boundingBox };
+}
+function packPlantMaterial(src, dryK) {
+  const m = new T.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap || null, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9, metalness: 0 });
+  m.color.setScalar(1.75); // the scanned leaf textures are dark; lift them to sit with the meadow
+  if (m.map) { m.map.colorSpace = T.SRGBColorSpace; m.map.anisotropy = MAXANI; }
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uDryP: U.uDry, uWetP: U.uWet, uSwayP: SWAY, uTP: U.uTime });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uSwayP, uTP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 pC = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float ph = fract(sin(dot(pC.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.283;
+        transformed.xz += vec2(sin(uTP * 1.7 + ph), cos(uTP * 1.3 + ph)) * transformed.y * transformed.y * 0.04 * (0.3 + uSwayP * 0.6);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDryP, uWetP;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.5, 0.4, 0.1))) * vec3(1.3, 1.05, 0.55), uDryP * ${dryK.toFixed(2)});
+        diffuseColor.rgb *= 1.0 - uWetP * 0.15;`);
+  };
+  m.customProgramCacheKey = () => 'packPlant' + dryK;
+  return m;
+}
+async function loadNaturePack() {
+  const gl = new T.GLTFLoader();
+  const load = (n) => gl.loadAsync(`assets/nature/${n}.glb`).catch((e) => { console.warn('Nature pack file unavailable:', n, e.message); return null; });
+  const [rocks, plants, snags] = await Promise.all([load('rocks'), load('plants'), load('snags')]);
+  // scanned rocks into the boulders' places, three shapes shared out between them
+  try {
+    const kinds = ['rockA', 'rockB', 'rockC'].map((id) => packParts(rocks, id)).filter(Boolean);
+    if (kinds.length && propRocks) {
+      const mtx = new T.Matrix4(), n = propRocks.count;
+      kinds.forEach((k, ki) => {
+        const b = k.box, c = b.getCenter(new T.Vector3()), r = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / 2;
+        k.geo.translate(-c.x, -c.y, -c.z); k.geo.scale(1.08 / r, 1.08 / r, 1.08 / r); k.geo.computeBoundingSphere();
+        const mats = k.mats.map((src) => rockMaterial(src.map || TX.rock, src.normalMap || null));
+        mats.forEach((m) => { if (m.map) { m.map.colorSpace = T.SRGBColorSpace; m.map.anisotropy = MAXANI; } });
+        const cnt = Math.ceil((n - ki) / kinds.length); const im = new T.InstancedMesh(k.geo, mats.length > 1 ? mats : mats[0], Math.max(1, cnt));
+        let j = 0; for (let i = ki; i < n; i += kinds.length) { propRocks.getMatrixAt(i, mtx); im.setMatrixAt(j++, mtx); }
+        im.count = j; im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+      });
+      scene.remove(propRocks); propRocks.geometry.dispose(); propRocks = null;
+    }
+  } catch (e) { console.warn('Scanned rocks unavailable; keeping procedural boulders.', e.message); }
+  // ground plants that follow the camera: ferns and leafy plants on the meadows, reeds at the waterline
+  try {
+    const spec = [['fern', 700, 0.55, 0.5, 1.0], ['leafy', 420, 0.45, 0.45, 0.95], ['reed', 520, 0.25, 0.45, 0.75]];
+    const r = rng(91);
+    for (const [id, max, dryK, s0, s1] of spec) {
+      const k = packParts(plants, id); if (!k) continue;
+      const b = k.box, c = b.getCenter(new T.Vector3()), h = b.max.y - b.min.y;
+      k.geo.translate(-c.x, -b.min.y, -c.z); k.geo.scale(1 / h, 1 / h, 1 / h); k.geo.computeBoundingSphere();
+      const im = new T.InstancedMesh(k.geo, k.mats.map((m) => packPlantMaterial(m, dryK)), max);
+      im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true;
+      const base = new Float32Array(max * 4);
+      for (let i = 0; i < max; i++) { base[i * 4] = r() * GRASS_TILE; base[i * 4 + 1] = r() * GRASS_TILE; base[i * 4 + 2] = s0 + r() * (s1 - s0); base[i * 4 + 3] = r(); }
+      im.userData = { id, max, base, h: { fern: 1.5, leafy: 1.0, reed: 2.4 }[id] };
+      scene.add(im); plantSys.meshes.push(im);
+    }
+    plantSys.ready = plantSys.meshes.length > 0; plantSys.x = plantSys.z = 1e9;
+  } catch (e) { console.warn('Pack plants unavailable.', e.message); }
+  // dead snags: a handful of weathered trees out on the meadows and forest edges
+  try {
+    const kinds = ['snagA', 'snagB'].map((id) => packParts(snags, id)).filter(Boolean);
+    if (kinds.length) {
+      const r = rng(613), spots = [];
+      let tries = 0;
+      while (spots.length < 34 && tries++ < 4000) {
+        const p = roadside(r, 9, 70); const q = nearestRoad(p.x, p.z, q2);
+        if (q.road >= 0 && q.d < q.hw + 8) continue;
+        if (p.y < WATER + 1.5 || p.y > 210) continue;
+        if (spots.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 60)) continue;
+        spots.push({ x: p.x, y: p.y, z: p.z, h: 9 + r() * 7, a: r() * 6.283, k: spots.length % kinds.length });
+      }
+      const mtx = new T.Matrix4(), qq = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+      kinds.forEach((k, ki) => {
+        const b = k.box, c = b.getCenter(new T.Vector3()), h = b.max.y - b.min.y;
+        k.geo.translate(-c.x, -b.min.y, -c.z); k.geo.scale(1 / h, 1 / h, 1 / h); k.geo.computeBoundingSphere();
+        const list = spots.filter((s) => s.k === ki); if (!list.length) return;
+        const im = new T.InstancedMesh(k.geo, k.mats.map((m) => tree3dMaterial(m, false)), list.length);
+        list.forEach((s, i) => { qq.setFromAxisAngle(up, s.a); mtx.compose(new T.Vector3(s.x, s.y - 0.25, s.z), qq, new T.Vector3(s.h, s.h, s.h)); im.setMatrixAt(i, mtx); });
+        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+      });
+    }
+  } catch (e) { console.warn('Snags unavailable.', e.message); }
+}
+const pm = new T.Matrix4(), pq = new T.Quaternion(), ps = new T.Vector3(), pp = new T.Vector3(), pyAx = new T.Vector3(0, 1, 0);
+function updatePlants(cx, cz, force) {
+  if (!plantSys.ready) return;
+  const hide = SV.snow > 0.45 || P.grass <= 0;
+  for (const im of plantSys.meshes) im.visible = !hide;
+  if (hide) return;
+  const sx = Math.round(cx / 8) * 8, sz = Math.round(cz / 8) * 8;
+  if (!force && sx === plantSys.x && sz === plantSys.z) return;
+  plantSys.x = sx; plantSys.z = sz;
+  for (const im of plantSys.meshes) {
+    const { id, max, base, h } = im.userData; const n = Math.max(0, Math.floor(max * Math.min(1, P.grass)));
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      let x = base[i * 4], z = base[i * 4 + 1];
+      x = sx + ((((x - sx) % GRASS_TILE) + GRASS_TILE) % GRASS_TILE) - GRASS_TILE / 2;
+      z = sz + ((((z - sz) % GRASS_TILE) + GRASS_TILE) % GRASS_TILE) - GRASS_TILE / 2;
+      const y = terrainH(x, z);
+      if (id === 'reed') { if (y < WATER - 0.35 || y > WATER + 1.1) continue; }
+      else {
+        if (y < WATER + 0.9 || y > 190) continue;
+        const patch = fbm(x * 0.03 + (id === 'fern' ? 11 : -5), z * 0.03, 2) + (base[i * 4 + 3] - 0.5) * 0.4;
+        if (patch < 0.05) continue;
+      }
+      const rr = nearestRoad(x, z, q2); if (rr.road >= 0 && rr.d < rr.hw + 1.4) continue;
+      const sc = base[i * 4 + 2] * h;
+      pq.setFromAxisAngle(pyAx, base[i * 4 + 3] * 6.283); ps.setScalar(sc); pp.set(x, y - 0.06, z);
+      pm.compose(pp, pq, ps); im.setMatrixAt(k++, pm);
+    }
+    im.count = k; im.instanceMatrix.needsUpdate = true;
+  }
+}
 const props = { green: [], dust: [], snow: [] };
 function buildProps() {
   // boulders and scree
   const rockGeo = bumpy(new T.IcosahedronGeometry(1, 4), 0.32, 0.9, 5);
-  scatterInst(rockGeo, rockMaterial(), 520, (r) => {
+  propRocks = scatterInst(rockGeo, rockMaterial(), 520, (r) => {
     const near = r() < 0.6;
     let x, z, y;
     if (near) { const p = roadside(r, 1.8, 26); x = p.x; z = p.z; y = p.y; }
@@ -3016,7 +3151,7 @@ async function boot() {
   buildGrass(Math.round(tv('grass', 14000) * (software ? 0.2 : 1)));
   buildProps();
   buildRoadRamps();
-  await Promise.race([loadTrees3D(), new Promise((r) => setTimeout(r, 6000))]);
+  await Promise.race([Promise.all([loadTrees3D(), loadNaturePack()]), new Promise((r) => setTimeout(r, 8000))]);
   if (software) Object.assign(P, QUALITY.low, { quality: 'low', resScale: 0.6 });
   const saved = await Promise.race([loadSettings(), new Promise((r) => setTimeout(() => r(null), 3500))]);
   if (saved) {
