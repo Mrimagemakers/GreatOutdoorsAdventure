@@ -1048,7 +1048,7 @@ function packParts(gltf, id) {
 }
 function packPlantMaterial(src, dryK) {
   const m = new T.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap || null, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9, metalness: 0 });
-  m.color.setScalar(1.75); // the scanned leaf textures are dark; lift them to sit with the meadow
+  m.color.setRGB(2.1, 2.4, 1.9); // the scanned leaf textures are dark; lift them to sit with the meadow
   if (m.map) { m.map.colorSpace = T.SRGBColorSpace; m.map.anisotropy = MAXANI; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uDryP: U.uDry, uWetP: U.uWet, uSwayP: SWAY, uTP: U.uTime });
