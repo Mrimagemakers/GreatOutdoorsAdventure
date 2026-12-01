@@ -69,6 +69,8 @@ Stop and press **F** (controller: **Y / Triangle** or **D-pad Left**; phone: **O
 | Look | Mouse (click the game to capture it); arrows turn | Right stick | Right stick |
 | Aim (scope on scoped weapons) | Right mouse, or Q to toggle | LT | L2 |
 | Fire / cast / reel | Left mouse (hold to reel) | RT | R2 |
+| First person / over the shoulder | V | R3 (press the right stick) | R3 (press the right stick) |
+| Steady your aim (hold breath, while aiming) | Shift | L3 | L3 |
 | Reload | R | X | Square |
 | Interact (tag, cook, talk, open, gather, fill…) | E | A | Cross |
 | Switch weapon / rod / hatchet / knife | Tab, mouse wheel or 1–6 | LB / RB | L1 / R1 |
@@ -83,6 +85,8 @@ You can walk anywhere in the valley. Steep slopes slow you to a scramble instead
 
 ## Hunting
 Walk slowly and animals let you close; running or driving gives you away. A gunshot sends everything nearby running. Chest and head hits count as vital. A downed animal lies on its side: walk up and press E to tag it. Tagging logs the harvest (with weight) in the Field Journal and gives meat for camp; a new animal appears out of sight later. A wounded bear may charge, so shoot or use your knife (left click) to drive it off. Weapons differ in range, spread, magazine, reload and zoom; shotgun slugs reach further than shot. Restock ammunition at your camp's supply box.
+
+**Shooting like a hunter.** Your character carries the gun at the ready with both hands and shoulders it when you aim, cheek on the stock and the sights at the eye. Press **V** (controller R3, phone **1P**) for first person: you see your own arms and gun at the hip and look straight down the sights or through the scope when you aim. While aiming the sights drift with your breathing, more when you move or are out of breath. Hold **Shift** (L3) to hold your breath and steady the shot; it drains stamina. A rangefinder under the crosshair reads the distance to whatever you are pointing at, names the animal and warns when it is beyond your weapon's clean range. The crosshair opens up when you move or fire from the hip.
 
 ## Camping
 Deploy camp with E (from the vehicle, or on foot with E where nothing else is nearby). Camp now has a campfire: cook meat or fish there (E), then eat (E or H) for health and a sprint boost. Rest in the tent until morning or golden hour, restock ammunition at the supply box, and talk to your companions. Choose your character and up to two camp companions in **Adventure** (G).

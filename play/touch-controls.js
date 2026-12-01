@@ -24,7 +24,8 @@ foot.innerHTML = `
   <button class="ftb sm" id="ft-reload" aria-label="Reload">⟳</button>
   <button class="ftb sm" id="ft-swap" aria-label="Switch item">⇄</button>
   <button class="ftb sm" id="ft-car" aria-label="Get in the vehicle">CAR</button>
-  <button class="ftb sm" id="ft-jump" aria-label="Jump">JUMP</button>`;
+  <button class="ftb sm" id="ft-jump" aria-label="Jump">JUMP</button>
+  <button class="ftb sm" id="ft-view" aria-label="Switch first or third person view">1P</button>`;
 document.body.append(foot);
 
 // ------------------------------------------------------------------ helpers
@@ -112,6 +113,7 @@ hold($('ft-reload'), () => { P()?.touch?.reload(); buzz(); });
 hold($('ft-swap'), () => { P()?.touch?.cycle(1); buzz(); });
 hold($('ft-car'), () => { P()?.enterVehicle?.(); buzz(20); });
 hold($('ft-jump'), () => { P()?.touch?.jump(); buzz(); });
+hold($('ft-view'), () => { const fp = P()?.touch?.view?.(); $('ft-view').textContent = fp ? '3P' : '1P'; buzz(); });
 
 // ------------------------------------------------------------------ per-frame: labels and visibility
 let wasFoot = false;

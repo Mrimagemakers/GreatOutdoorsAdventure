@@ -10,7 +10,7 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 let T, api, person = null, weaponObj = null, avatarId = 'hunter';
 const P = { on: false, x: 0, y: 0, z: 0, vy: 0, air: false, swim: false, yaw: 0, camYaw: 0, camPitch: -0.1, speed: 0, vx: 0, vz: 0, stamina: 1, health: 100, aim: 0,
-  slot: 0, mag: 0, reloadT: 0, fireT: 0, hurtT: 0, swingT: 0, kick: 0, scoped: false, wellFed: 0 };
+  slot: 0, mag: 0, reloadT: 0, fireT: 0, hurtT: 0, swingT: 0, kick: 0, scoped: false, wellFed: 0, fp: false, swayX: 0, swayY: 0, swayT: 0, breath: 0, rangeT: 0 };
 const AVATAR_KEY = 'goa-avatar-v1';
 try { avatarId = localStorage.getItem(AVATAR_KEY) || 'hunter'; } catch (e) { /* no storage */ }
 
@@ -110,7 +110,8 @@ function enterVehicle(force) {
   const S = api.S, d = Math.hypot(P.x - S.x, P.z - S.z);
   if (!force && d > 4.5) { api.toast(`Walk back to the vehicle (${Math.round(d)} m)`); return false; }
   P.on = false; P.scoped = false; if (person) person.mesh.visible = false; scopeOverlay(false);
-  document.exitPointerLock?.(); document.body.classList.remove('on-foot', 'aiming');
+  document.exitPointerLock?.(); document.body.classList.remove('on-foot', 'aiming', 'fpv');
+  api.camera.near = 0.25; person?.firstPerson?.(false);
   api.camera.fov = api.P.fov || 58; api.camera.updateProjectionMatrix(); api.snapCamera?.(); hud();
   return true;
 }
@@ -140,6 +141,7 @@ addEventListener('keydown', (e) => {
   if (c === 'KeyQ' && !e.repeat) { aimHeld = !aimHeld; }
   if (/^Digit[1-6]$/.test(c)) { P.slot = Math.min(+c.slice(5) - 1, slots().length - 1); equip(); }
   if (c === 'Tab') { e.preventDefault(); cycle(1); }
+  if (c === 'KeyV' && !e.repeat) toggleView();
 }, true);
 addEventListener('keyup', (e) => {
   const c = e.code;
@@ -164,6 +166,13 @@ function bindMouse() {
   });
   cv.addEventListener('wheel', (e) => { if (P.on) { e.preventDefault(); cycle(Math.sign(e.deltaY)); } }, { passive: false });
 }
+/** Switch between the over-the-shoulder view and first person (your own eyes, arms and gun). */
+function toggleView(on) {
+  P.fp = on === undefined ? !P.fp : !!on; person?.firstPerson?.(P.fp); document.body.classList.toggle('fpv', P.fp && P.on);
+  try { localStorage.setItem('goa-fpv', P.fp ? '1' : '0'); } catch (e) { /* private mode */ }
+  api.toast(P.fp ? 'First person · V to switch back' : 'Over the shoulder · V for first person', 1.4);
+}
+try { P.fp = localStorage.getItem('goa-fpv') === '1'; } catch (e) { /* private mode */ }
 function cycle(dir) { const n = slots().length; P.slot = ((P.slot + dir) % n + n) % n; P.reloadT = 0; equip(); }
 /** Gamepad while on foot (called by the controller module with its sampled state). */
 /** On-screen controls (touch-controls.js): stick in -1..1, look in pixels, buttons as presses. */
@@ -172,7 +181,7 @@ const touchApi = {
   look(dx, dy) { if (!P.on) return; const s = 0.0055 * (P.scoped ? 0.3 : P.aim > 0.5 ? 0.6 : 1); P.camYaw -= dx * s; P.camPitch = clamp(P.camPitch - dy * s, -1.2, 0.9); },
   aim(on) { tin.aim = on === undefined ? !tin.aim : !!on; return tin.aim; },
   fire(down) { if (down && !tin.fire) firePressed = true; tin.fire = !!down; },
-  interact() { interact(); }, reload() { reload(); }, cycle(d = 1) { cycle(d); }, jump() { jumpPressed = true; },
+  interact() { interact(); }, reload() { reload(); }, cycle(d = 1) { cycle(d); }, jump() { jumpPressed = true; }, view() { toggleView(); return P.fp; },
   reset() { tin.mx = tin.mz = tin.run = 0; tin.fire = false; },
 };
 function pad(state, gp) {
@@ -187,6 +196,7 @@ function pad(state, gp) {
   if (state.pressed[12]) window.GOACampLife?.open?.(); // D-pad up: Adventure panel
   if (state.pressed[3] || state.pressed[14]) enterVehicle();
   if (state.pressed[4]) cycle(-1); if (state.pressed[5]) cycle(1);
+  if (state.pressed[11]) toggleView(); // R3: first person
 }
 
 // ------------------------------------------------------------------ interactables
@@ -268,7 +278,7 @@ function melee(kind = 'knife') {
 let flash = null;
 function muzzleFlash() {
   if (!flash) { flash = new T.PointLight('#ffcf8a', 0, 9, 2); api.scene.add(flash); }
-  const p = new T.Vector3(); (weaponObj || person.mesh).getWorldPosition(p);
+  const p = new T.Vector3(0, 0.03, weaponObj?.userData?.muzzle || 0); if (weaponObj) weaponObj.localToWorld(p); else person.mesh.getWorldPosition(p);
   flash.position.copy(p); flash.intensity = 40; setTimeout(() => { flash.intensity = 0; }, 60);
 }
 function hurt(dmg, from) {
@@ -283,11 +293,11 @@ function hurt(dmg, from) {
 let el = {};
 function buildHud() {
   const root = document.createElement('div'); root.id = 'foot-hud';
-  root.innerHTML = `<div id="fh-cross"></div><div id="fh-hit">✕</div><div id="fh-scope"><div></div></div><div id="fh-hurt"></div>
+  root.innerHTML = `<div id="fh-cross"></div><div id="fh-range"></div><div id="fh-hit">✕</div><div id="fh-scope"><div></div></div><div id="fh-hurt"></div>
     <div id="fh-prompt"></div><div id="fh-weapon"><b id="fh-wname"></b><span id="fh-ammo"></span><small id="fh-tip"></small></div>
     <div id="fh-bars"><label>Health<i><b id="fh-hp"></b></i></label><label>Stamina<i><b id="fh-st"></b></i></label></div>`;
   document.body.append(root);
-  for (const id of ['fh-cross', 'fh-hit', 'fh-scope', 'fh-hurt', 'fh-prompt', 'fh-wname', 'fh-ammo', 'fh-tip', 'fh-hp', 'fh-st']) el[id] = $(id);
+  for (const id of ['fh-range', 'fh-cross', 'fh-hit', 'fh-scope', 'fh-hurt', 'fh-prompt', 'fh-wname', 'fh-ammo', 'fh-tip', 'fh-hp', 'fh-st']) el[id] = $(id);
 }
 function scopeOverlay(on) { el['fh-scope']?.classList.toggle('on', !!on); }
 let hitT = 0;
@@ -300,7 +310,7 @@ function hud() {
   el['fh-ammo'].textContent = st ? `${inv.mags[id] || 0} / ${st.mag}  ·  ${inv.ammo[st.family]} spare` : id === 'rod' ? (window.GOAFishing?.status?.() || '') : '';
   const L = (k2) => window.GOAController?.label?.(k2) || '', src = window.GOAController?.source?.() || 'kb';
   el['fh-tip'].textContent = src === 'kb'
-    ? (st ? 'Right mouse aim · Left click fire · R reload · Space jump · Tab switch' : id === 'rod' ? 'Face water · Left click cast, click on the bite, hold to reel' : id === 'hatchet' ? 'Left click: chop deadfall for firewood, tag a harvest or fend off an attack · Tab switch' : 'Left click: tag a harvest or fend off an attack · Tab switch')
+    ? (st ? 'Right mouse aim · Left click fire · Shift steady · R reload · V view · Tab switch' : id === 'rod' ? 'Face water · Left click cast, click on the bite, hold to reel' : id === 'hatchet' ? 'Left click: chop deadfall for firewood, tag a harvest or fend off an attack · Tab switch' : 'Left click: tag a harvest or fend off an attack · Tab switch')
     : (st ? `${L('aim')} aim · ${L('fire')} fire · ${L('reload')} reload · ${L('switch')} switch · ${L('melee')} knife` : id === 'rod' ? `Face water · ${L('fire')} cast, ${L('fire')} on the bite, hold to reel` : `${L('fire')} ${id === 'hatchet' ? 'chop or swing' : 'swing'} · ${L('switch')} switch`);
   el['fh-hp'].style.width = P.health + '%'; el['fh-st'].style.width = P.stamina * 100 + '%';
 }
@@ -317,11 +327,17 @@ function update(dt) {
   const st = window.GOAWeapons.STATS[current()];
   P.scoped = aiming && P.aim > 0.8 && st && st.zoom > 2;
   const len = Math.min(1, Math.hypot(mx, mz));
+  // a steady hold: the sights drift with breathing, more when you move or are winded; Shift (L3) holds your breath
+  const holdBreath = aiming && !!(k.run || padPrev.run) && P.stamina > 0.04;
+  P.breath = damp(P.breath, holdBreath ? 1 : 0, 6, dt); P.swayT += dt;
+  const swayAmp = aiming ? (0.0035 + Math.min(1, P.speed / 1.3) * 0.012 + (1 - P.stamina) * 0.007) * (1 - 0.85 * P.breath) * (st && st.family === 'handgun' ? 1.6 : 1) : 0;
+  P.swayX = damp(P.swayX, swayAmp * (Math.sin(P.swayT * 0.83) + 0.45 * Math.sin(P.swayT * 2.27 + 1.3)), 8, dt);
+  P.swayY = damp(P.swayY, swayAmp * (Math.sin(P.swayT * 1.21 + 0.7) * 0.8 + 0.35 * Math.sin(P.swayT * 2.9)), 8, dt);
   const sprint = (k.run || padPrev.run || tin.run) && !aiming && len > 0.2 && P.stamina > 0.05;
   const swimming = deepWater(P.x, P.z);
   P.swim = swimming;
   const maxSp = swimming ? (sprint ? 1.9 : 1.2) : aiming ? 1.3 : sprint ? 5.6 : 2.4;
-  P.stamina = clamp(P.stamina + (sprint ? -0.16 : 0.1 * (P.wellFed > 0 ? 1.6 : 1)) * dt, 0, 1);
+  P.stamina = clamp(P.stamina + (sprint ? -0.16 : holdBreath ? -0.13 : 0.1 * (P.wellFed > 0 ? 1.6 : 1)) * dt, 0, 1);
   P.wellFed = Math.max(0, P.wellFed - dt);
   const needSlow = window.GOASurvival?.speedFactor?.() ?? 1;
   const fx = Math.sin(P.camYaw), fz = Math.cos(P.camYaw), rx = -Math.cos(P.camYaw), rz = Math.sin(P.camYaw);
@@ -344,21 +360,28 @@ function update(dt) {
   jumpPressed = false;
   if (P.air) { P.vy -= 12.5 * dt; P.y += P.vy * dt; if (P.y <= floor) { P.y = floor; P.air = false; P.vy = 0; if (swimming) sound('reload', 0.3); } }
   else P.y = damp(P.y, floor, swimming ? 6 : 18, dt);
-  if (aiming) P.yaw = P.camYaw; else if (P.speed > 0.3) P.yaw += wrapA(Math.atan2(P.vx, P.vz) - P.yaw) * Math.min(1, dt * 10);
+  if (aiming || P.fp) P.yaw = P.camYaw; else if (P.speed > 0.3) P.yaw += wrapA(Math.atan2(P.vx, P.vz) - P.yaw) * Math.min(1, dt * 10);
   P.fireT = Math.max(0, P.fireT - dt); P.kick = Math.max(0, P.kick - dt * 5); P.hurtT = Math.max(0, P.hurtT - dt); P.swingT = Math.max(0, P.swingT - dt);
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const id = current(), s2 = window.GOAWeapons.STATS[id]; if (s2) { const need = s2.mag - (inv.mags[id] || 0), take = Math.min(need, inv.ammo[s2.family]); inv.ammo[s2.family] -= take; inv.mags[id] = (inv.mags[id] || 0) + take; P.mag = inv.mags[id]; sound('reload'); } hud(); } }
   if (firePressed && !blocked && !P.swim) { firePressed = false; fire(); hud(); } else firePressed = false;
   if (current() === 'rod') window.GOAFishing?.hold?.((fireHeld || tin.fire) && !blocked, dt);
   // avatar
   person.mesh.position.set(P.x, P.y, P.z); person.mesh.rotation.y = P.yaw;
-  person.pose({ speed: P.swim ? Math.max(P.speed, 0.6) : P.speed, mode: P.swim ? 'idle' : aiming ? 'aim' : (st || current() === 'rod') ? 'ready' : 'idle', pitch: aiming ? P.camPitch : 0 }, dt);
+  person.pose({ speed: P.swim ? Math.max(P.speed, 0.6) : P.speed, mode: P.swim ? 'idle' : aiming ? 'aim' : (st || current() === 'rod') ? 'ready' : 'idle', pitch: aiming || P.fp ? P.camPitch : 0, swayX: P.swayX, swayY: P.swayY }, dt);
   person.mesh.visible = !P.scoped;
+  document.body.classList.toggle('fpv', P.fp); person.firstPerson?.(P.fp);
   // camera: over the shoulder, closer when aiming, through the scope when zoomed
   const cam = api.camera;
   const eyeY = Math.max(P.y + 1.62 * (person.avatar.height / 1.78), P.swim ? api.WATER + 0.25 : -1e9);
+  const lp0 = P.camPitch + P.swayY, ly0 = P.camYaw + P.swayX;
   if (P.scoped) {
     cam.position.set(P.x, eyeY, P.z);
     cam.fov = damp(cam.fov, 58 / st.zoom, 18, dt);
+  } else if (P.fp && !P.swim) {
+    // first person: your own eyes; looking down the sights when you aim
+    const e = person.eye(new T.Vector3());
+    cam.position.copy(e).add(new T.Vector3(Math.sin(ly0) * Math.cos(lp0), Math.sin(lp0), Math.cos(ly0) * Math.cos(lp0)).multiplyScalar(0.04));
+    cam.fov = damp(cam.fov, aiming ? 44 : Math.max(66, api.P.fov || 58), 10, dt);
   } else {
     const dist = 3.4 - P.aim * 2.0, sh = 0.42 + P.aim * 0.12, up = 0.25 - P.aim * 0.1;
     const cp = Math.cos(P.camPitch), sp = Math.sin(P.camPitch);
@@ -367,9 +390,21 @@ function update(dt) {
     cam.position.set(cx, cy, cz);
     cam.fov = damp(cam.fov, aiming ? 50 : (api.P.fov || 58), 10, dt);
   }
+  cam.near = P.fp && !P.scoped ? 0.03 : 0.25;
   cam.updateProjectionMatrix();
-  const lookD = 50, lp = P.camPitch + P.kick * 0.04;
-  cam.lookAt(cam.position.x + fx * Math.cos(lp) * lookD, cam.position.y + Math.sin(lp) * lookD, cam.position.z + fz * Math.cos(lp) * lookD); // the crosshair is the shot line
+  const lookD = 50, lp = lp0 + P.kick * (P.fp ? 0.07 : 0.04), sx = Math.sin(ly0), sz = Math.cos(ly0);
+  cam.lookAt(cam.position.x + sx * Math.cos(lp) * lookD, cam.position.y + Math.sin(lp) * lookD, cam.position.z + sz * Math.cos(lp) * lookD); // the crosshair is the shot line
+  // crosshair opens up when you move or fire from the hip; the rangefinder reads what is under it while aiming
+  if (el['fh-cross']) el['fh-cross'].style.transform = `scale(${((aiming ? 0.6 : 1) * (1 + Math.min(1, P.speed / 2.4) * 0.7 + P.kick * 0.9)).toFixed(3)})`;
+  P.rangeT -= dt;
+  if (aiming && st && P.rangeT <= 0) {
+    P.rangeT = 0.12; const o = cam.getWorldPosition(new T.Vector3()), d = cam.getWorldDirection(new T.Vector3());
+    const ground = terrainBlock(o, d, 400), h = window.GOAWildlife?.raycast(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(480, ground));
+    const dist = h ? h.dist : ground < 400 * 1.2 ? ground : null, far = dist && dist > st.range;
+    el['fh-range'].textContent = dist ? `${h ? h.animal.spec.name + ' · ' : ''}${Math.round(dist)} m${far ? ' · out of range' : ''}${P.breath > 0.5 ? ' · steady' : ''}` : '—';
+    el['fh-range'].classList.toggle('animal', !!h); el['fh-range'].classList.toggle('far', !!far);
+  }
+  el['fh-range'].style.display = aiming && st ? 'block' : 'none';
   // HUD state
   document.body.classList.toggle('aiming', aiming);
   scopeOverlay(P.scoped);

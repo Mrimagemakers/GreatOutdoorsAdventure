@@ -467,6 +467,22 @@ function attachBody(person, gltf, motion) {
   const restP = {}; for (const t of Object.values(PROC)) if (tb[t]) restP[t] = wq(tb[t]);
   // a relaxed hand: curl the fingers a little in the pose-rig rest
   resetBind();
+  // hands and eye for holding a gun: each hand's own forward, sideways and palm directions in its wrist's frame
+  person.tb = tb; person.hands = {};
+  for (const sd of ['L', 'R']) {
+    const w = tb[`wrist_${sd}`], m3 = tb[`finger3-1_${sd}`], f2 = tb[`finger2-1_${sd}`], f5 = tb[`finger5-1_${sd}`];
+    if (!w || !m3 || !f2 || !f5) continue;
+    const fwd = wp(m3).sub(wp(w)).normalize(), lat = wp(f5).sub(wp(f2)).normalize();
+    // the palm is the side the fingers move toward when they flex (about each finger joint's own z axis)
+    const tip = tb[`finger3-3_${sd}`] || m3, q0 = m3.quaternion.clone(), p0 = wp(tip);
+    m3.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, sd === 'R' ? 1 : -1), 0.6)); // mirrored joints flex the other way m3.updateMatrixWorld(true);
+    const disp = wp(tip).sub(p0); m3.quaternion.copy(q0); m3.updateMatrixWorld(true);
+    disp.addScaledVector(fwd, -disp.dot(fwd));
+    const nrm = disp.lengthSq() > 1e-10 ? disp.normalize() : new T.Vector3().crossVectors(lat, fwd).normalize();
+    const inv = wq(w).invert();
+    person.hands[sd] = { f: fwd.applyQuaternion(inv), n: nrm.applyQuaternion(inv.clone()), len: wp(m3).distanceTo(wp(w)) };
+  }
+  { const eyeC = new T.Vector3().fromArray(ext.eyeC || [0, av.height * 0.93, 0.08]); person.eyeOff = eyeC.sub(wp(tb.head)).applyQuaternion(wq(tb.head).invert()); }
   // hats and buns ride on the head joint, scaled to this head
   const acc = accessories(av, rg.k);
   if (acc && tb.head) {
@@ -517,6 +533,106 @@ function attachBody(person, gltf, motion) {
   };
   person.retarget(person.st || { speed: 0 }, 0.016);
 }
+// ------------------------------------------------------------------ holding a gun
+/* Guns are placed in the person's own frame: shouldered so the sight line runs through the right eye when aiming,
+   carried at low ready (butt by the right shoulder, muzzle down and across) otherwise. Both arms then reach the gun
+   with two-bone IK, the hands turn to wrap the grip and fore-end, and the fingers close around them. */
+const _v = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new (window.THREE.Vector3)()), _q = [0, 1, 2, 3].map(() => new (window.THREE.Quaternion)()), _m = [new (window.THREE.Matrix4)(), new (window.THREE.Matrix4)()];
+const GRIPS = { // weapon space: +z to the muzzle, +y up, +x to the shooter's left; F = knuckle direction, N = palm faces
+  rifle: { r: [-0.016, -0.04, 0.3], rF: [0.25, -0.8, 0.55], rN: [1, 0, 0], l: [0.004, -0.06, 0.62], lF: [-0.75, 0.2, 0.62], lN: [0, 1, 0], eyeZ: 0.2, fpZ: 0.12 },
+  shotgun: { r: [-0.016, -0.065, 0.3], rF: [0.25, -0.8, 0.55], rN: [1, 0, 0], l: [0.004, -0.02, 0.64], lF: [-0.75, 0.2, 0.62], lN: [0, 1, 0], eyeZ: 0.16, fpZ: 0.03 },
+  handgun: { r: [-0.012, -0.045, 0.005], rF: [0.3, -0.75, 0.45], rN: [1, 0, 0], l: [0.03, -0.06, 0.0], lF: [-0.35, -0.55, 0.6], lN: [-1, 0.2, 0], eyeZ: -0.55, fpZ: -0.6 },
+};
+function eyePos(person, out) {
+  const h = person.tb?.head; if (!h) return person.group.localToWorld(out.set(0, person.av.height * 0.93, 0.1));
+  h.updateWorldMatrix(true, false); h.getWorldPosition(out); h.getWorldQuaternion(_q[3]);
+  return out.add(_v[7].copy(person.eyeOff).applyQuaternion(_q[3])).add(_v[6].set(-0.032, 0, 0).applyQuaternion(person.group.getWorldQuaternion(_q[2])));
+}
+function setWorldQ(bone, Q) { bone.parent.updateWorldMatrix(true, false); bone.parent.getWorldQuaternion(_q[0]); bone.quaternion.copy(_q[0].invert().multiply(Q)); bone.updateMatrixWorld(true); }
+function basisQ(f, n, out) { // the rotation taking +z to f and +y to n
+  const z = _v[4].copy(f).normalize(), x = _v[5].crossVectors(n, z).normalize(), y = _v[6].crossVectors(z, x);
+  return out.setFromRotationMatrix(_m[0].makeBasis(x, y, z));
+}
+function reachArm(person, sd, target, pole, F, N) {
+  const tb = person.tb, ua = tb[`upperarm01_${sd}`], la = tb[`lowerarm01_${sd}`], wr = tb[`wrist_${sd}`], hand = person.hands[sd];
+  if (!ua || !la || !wr || !hand) return;
+  // a long reach brings the shoulder forward too (the collarbone swings toward the target)
+  const cl = tb[`clavicle_${sd}`];
+  if (cl) {
+    const S0 = ua.getWorldPosition(_v[0]), E0 = la.getWorldPosition(_v[1]), W0 = wr.getWorldPosition(_v[2]);
+    const over = target.distanceTo(S0) - (S0.distanceTo(E0) + E0.distanceTo(W0)) * 0.92;
+    if (over > 0) {
+      const C = cl.getWorldPosition(new (window.THREE.Vector3)()), from = S0.clone().sub(C).normalize(), to = target.clone().sub(C).normalize();
+      const full = new (window.THREE.Quaternion)().setFromUnitVectors(from, to), amt = Math.min(0.45, over * 3.5);
+      cl.getWorldQuaternion(_q[1]); setWorldQ(cl, new (window.THREE.Quaternion)().slerp(full, amt).multiply(_q[1]));
+    }
+  }
+  const S = ua.getWorldPosition(_v[0]), E = la.getWorldPosition(_v[1]), W = wr.getWorldPosition(_v[2]);
+  const a = S.distanceTo(E), b = E.distanceTo(W);
+  // the wrist sits behind the knuckles and a little off the grip, so the palm lands on it
+  const Tt = _v[3].copy(target).addScaledVector(F, -hand.len * 0.62).addScaledVector(N, -0.028);
+  const dir = Tt.clone().sub(S); const d = Math.min(Math.max(dir.length(), 0.05), a + b - 0.002); dir.normalize();
+  const pp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), sinA = Math.sqrt(1 - cosA * cosA);
+  const elbow = S.clone().addScaledVector(dir, a * cosA).addScaledVector(pp, a * sinA);
+  ua.getWorldQuaternion(_q[1]); setWorldQ(ua, _q[2].setFromUnitVectors(E.clone().sub(S).normalize(), elbow.sub(S).normalize()).multiply(_q[1]));
+  la.getWorldPosition(E); wr.getWorldPosition(W); la.getWorldQuaternion(_q[1]);
+  setWorldQ(la, _q[2].setFromUnitVectors(W.clone().sub(E).normalize(), Tt.clone().sub(E).normalize()).multiply(_q[1]));
+  // turn the hand: its knuckles along F, its palm toward the gun
+  const want = basisQ(F, N, new (window.THREE.Quaternion)()), have = basisQ(hand.f, hand.n, new (window.THREE.Quaternion)());
+  setWorldQ(wr, want.multiply(have.invert()));
+  // close the fingers around the grip: each joint flexes about its own z axis (toward the palm)
+  for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) {
+    const bone = tb[`finger${f}-${j}_${sd}`]; if (!bone) continue;
+    bone.quaternion.multiply(_q[2].setFromAxisAngle(_v[7].set(0, 0, sd === 'R' ? 1 : -1), (f === 1 ? [0.15, 0.3, 0.3] : [0.95, 1.05, 0.7])[j - 1]));
+    bone.updateMatrixWorld(true);
+  }
+}
+function holdGun(person, gh, st, s, dt) {
+  const gun = gh.children[0]; gh.visible = !!gun && st.ready > 0.15;
+  if (!gun) return;
+  const T3 = window.THREE, G = GRIPS[gun.userData.family] || GRIPS.rifle, grp = person.group, tb = person.tb;
+  grp.updateWorldMatrix(true, false);
+  // aim: the sight line through the right eye, along the aim direction (plus any sway)
+  const p = (st.pitch || 0) + (s.swayY || 0), yo = s.swayX || 0;
+  const D = new T3.Vector3(Math.sin(yo) * Math.cos(p), Math.sin(p), Math.cos(yo) * Math.cos(p));
+  const eye = grp.worldToLocal(eyePos(person, new T3.Vector3()));
+  const qa = basisQ(D, new T3.Vector3(0, 1, 0).addScaledVector(D, -D.y).normalize().lerp(new T3.Vector3(0, 1, 0), 0).normalize(), new T3.Quaternion());
+  const upA = new T3.Vector3(0, 1, 0).applyQuaternion(qa);
+  const kick = st.recoil || 0;
+  const pa = eye.clone().addScaledVector(D, -((person.fp ? G.fpZ : G.eyeZ) + kick * 0.05)).addScaledVector(upA, -((gun.userData.eye || 0.07) + (person.fp ? 0.012 : 0)));
+  if (kick > 0) qa.multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(1, 0, 0), -kick * 0.09));
+  // low ready: butt by the right shoulder, muzzle down and across the body
+  let sh = new T3.Vector3(-0.17, person.av.height * 0.8, 0.02);
+  if (tb?.upperarm01_R) sh = grp.worldToLocal(tb.upperarm01_R.getWorldPosition(new T3.Vector3()));
+  const hand = gun.userData.family === 'handgun';
+  // in first person the gun is carried up in view at the hip, pointing where you look, like any shooter
+  const fpv = !!person.fp;
+  const right = new T3.Vector3(-1, 0, 0).applyQuaternion(qa).normalize();
+  let pr, qr;
+  if (fpv) {
+    const Dr = D.clone().addScaledVector(right, -0.07).normalize();
+    pr = hand ? eye.clone().addScaledVector(right, 0.12).addScaledVector(upA, -0.19).addScaledVector(D, 0.36)
+      : eye.clone().addScaledVector(right, 0.14).addScaledVector(upA, -0.19).addScaledVector(D, -0.04);
+    qr = basisQ(Dr, upA, new T3.Quaternion()).multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), hand ? 0 : -0.1));
+  } else {
+    pr = hand ? sh.clone().add(new T3.Vector3(0.16, -0.32, 0.3)) : sh.clone().add(new T3.Vector3(0.14, -0.08, 0.1));
+    const Dr = (hand ? new T3.Vector3(0.05, -0.75, 0.65) : new T3.Vector3(0.7, -0.45, 0.55)).normalize();
+    qr = basisQ(Dr, new T3.Vector3(0, 1, 0).addScaledVector(Dr, -Dr.y).normalize(), new T3.Quaternion());
+    if (!hand) qr.multiply(new T3.Quaternion().setFromAxisAngle(new T3.Vector3(0, 0, 1), -0.35)); // rifle canted a little at the carry
+  }
+  const t = st.aim || 0;
+  gh.position.lerpVectors(pr, pa, t); gh.quaternion.slerpQuaternions(qr, qa, t);
+  gh.updateMatrixWorld(true);
+  if (!tb || !person.hands || !gh.visible) return;
+  // reach: both hands onto the gun
+  const toW = (v) => gun.localToWorld(new T3.Vector3().fromArray(v));
+  const dirW = (v) => new T3.Vector3().fromArray(v).normalize().transformDirection(gun.matrixWorld);
+  const side = (x, y, z) => new T3.Vector3(x, y, z).transformDirection(grp.matrixWorld);
+  const w = clamp(st.ready * 1.6 - 0.3, 0, 1); if (w <= 0) return;
+  reachArm(person, 'R', toW(G.r), side(-0.75, -1, -0.25 + t * 0.15), dirW(G.rF), dirW(G.rN));
+  reachArm(person, 'L', toW(G.l), side(0.35, -1, 0.1 - t * 0.2), dirW(G.lF), dirW(G.lN));
+}
 /** Create a person. Returns { mesh, bones, avatar, pose(state, dt), attach(object, where) }. */
 function create(id) {
   T = window.THREE;
@@ -532,6 +648,7 @@ function create(id) {
   const b = rg.bones;
   const st = { phase: Math.random(), aim: 0, ready: 0, sit: 0, wave: 0, run: 0, speed: 0, pitch: 0, recoil: 0, breathe: Math.random() * 6 };
   const holder = new T.Group(); holder.name = 'weapon-holder'; b.chest.add(holder);
+  const gunHolder = new T.Group(); gunHolder.name = 'gun-holder'; mesh.add(gunHolder); gunHolder.visible = false;
   /* state: { speed (m/s), mode: 'idle'|'ready'|'aim'|'sit'|'wave', pitch (radians, aim up/down) } */
   function pose(s, dt) {
     st.speed = damp(st.speed, s.speed || 0, 8, dt);
@@ -574,11 +691,14 @@ function create(id) {
     holder.rotation.set(lerp3(0.35, 0, st.aim) - st.recoil * 0.3, lerp3(0.95, -0.18, st.aim), lerp3(-0.4, 0, st.aim));
     holder.visible = st.ready > 0.15;
     if (person.retarget) person.retarget(st, dt);
+    try { holdGun(person, gunHolder, st, s, dt); } catch (e) { if (!person.gunErr) { person.gunErr = 1; console.warn('[people] gun hold failed', e); } }
   }
   const lerp3 = (a, c, t) => a + (c - a) * t;
-  function attach(obj) { holder.clear(); if (obj) holder.add(obj); }
+  function attach(obj) { holder.clear(); gunHolder.clear(); if (obj) (obj.userData?.family ? gunHolder : holder).add(obj); }
   person.st = st;
-  return { mesh, get bones() { return person.headBone ? Object.assign({}, b, { head: person.headBone }) : b; }, avatar: av, pose, attach, holder, kick() { st.recoil = 1; }, state: st, get modelReady() { return !!person.retarget; } };
+  return { mesh, get bones() { return person.headBone ? Object.assign({}, b, { head: person.headBone }) : b; }, avatar: av, pose, attach, holder, gunHolder, _p: person, kick() { st.recoil = 1; },
+    /** World position of the right eye (the sighting eye). */ eye: (out) => eyePos(person, out || new T.Vector3()),
+    /** Hide the head for a first-person view (the camera sits inside it). */ firstPerson(on) { person.fp = !!on; const h = person.tb?.head; if (h) h.scale.setScalar(on ? 0.001 : 1); }, state: st, get modelReady() { return !!person.retarget; } };
 }
 
 /** Start loading the body models (call early so portraits and companions get them). Resolves when all are in. */

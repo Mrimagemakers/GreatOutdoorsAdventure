@@ -66,3 +66,9 @@ body.on-foot #surv-compass.on{display:block}
 #xr-hunt b{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(24,34,26,.8);color:#f0eddf;padding:8px 14px;border-radius:8px;font:600 14px Barlow,system-ui,sans-serif;white-space:nowrap}
 #xr-hunt div{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);display:flex;gap:8px}
 #xr-hunt button{background:rgba(24,34,26,.85);color:#f0eddf;border:1px solid #d8c493;border-radius:6px;padding:8px 12px;font:600 13px Barlow,system-ui,sans-serif}
+
+/* rangefinder under the crosshair while aiming */
+#fh-range{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);display:none;font:600 12px/1 Barlow,system-ui,sans-serif;letter-spacing:.06em;color:#f2eee6;background:rgba(20,26,30,.55);padding:4px 8px;border-radius:10px;white-space:nowrap;text-shadow:0 1px 2px #000}
+#fh-range.animal{color:#ffd88a}
+#fh-range.far{color:#ff9a7a}
+#fh-scope.on~#fh-range{top:calc(50% + 38vmin);background:rgba(0,0,0,.4)}
