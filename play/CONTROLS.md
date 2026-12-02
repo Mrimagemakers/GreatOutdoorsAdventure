@@ -88,11 +88,19 @@ Walk slowly and animals let you close; running or driving gives you away. A guns
 
 **Shooting like a hunter.** Your character carries the gun at the ready with both hands and shoulders it when you aim, cheek on the stock and the sights at the eye. Press **V** (controller R3, phone **1P**) for first person: you see your own arms and gun at the hip and look straight down the sights or through the scope when you aim. While aiming the sights drift with your breathing, more when you move or are out of breath. Hold **Shift** (L3) to hold your breath and steady the shot; it drains stamina. A rangefinder under the crosshair reads the distance to whatever you are pointing at, names the animal and warns when it is beyond your weapon's clean range. The crosshair opens up when you move or fire from the hip.
 
+## Adventure points
+Points show at the top of the screen with your rank (Greenhorn up to Legend of the Valley); click it for the breakdown in the Field Journal. Totals and your best trip are kept in this browser.
+- **Shooting:** 10 for a hit, 30 for a vital hit, more for long shots, a 40 bonus for a clean one-shot harvest and 10 more when you held your breath.
+- **Hunting:** tagging pays by the animal and its weight; bulls pay extra.
+- **Fishing:** every fish pays by species and weight. Rare fish (Steelhead, Muskellunge, Golden Trout) pay much more, a new personal best adds 50, and landing fish in a row without losing one builds a streak bonus up to ×1.5.
+- **Camping:** setting up camp in a new spot, cooking, eating, resting and swapping stories with your companions.
+
 ## Camping
 Deploy camp with E (from the vehicle, or on foot with E where nothing else is nearby). Camp now has a campfire: cook meat or fish there (E), then eat (E or H) for health and a sprint boost. Rest in the tent until morning or golden hour, restock ammunition at the supply box, and talk to your companions. Choose your character and up to two camp companions in **Adventure** (G).
 
 ## Fishing
 Switch to the rod, face a river or lake and click to cast. When the bobber dips, click within a second to set the hook, then hold to reel. Watch the tension bar: let go when it turns red or the line snaps. River, lake and alpine water hold different species. Catches go to your creel (cook them at a fire) and the journal's catch log. **Fishing mode** (Adventure → Fishing) starts you on the River Valley bank with the rod ready.
+**Rising fish.** Watch the water near you for rings and jumping fish. Cast within a few metres of them: bites come faster, fish run bigger and rare fish turn up. Every fish you land hangs from your line for a moment and a catch card shows its weight and points.
 
 ## Survival mode
 Adventure → Survival. Your truck has broken down; rescue arrives after the third night (a day lasts 10 minutes). You start with a knife and a trail map: the map (M) and the compass strip mark six supply caches with a compass and canteen, fire kit and hatchet, tent, rifle, shotgun and rod, revolver and food. Keep hunger, thirst and warmth up: fill the canteen at water (E) and drink with H, gather deadfall (E, more with the hatchet), build a fire with three wood and the fire kit, add wood to keep it burning, cook game and fish, pick berries, pitch your tent and sleep in it at golden hour or night. Bears will charge you, and coyotes hunt after dark. If health runs out you can try again; your longest survival is kept in the journal.

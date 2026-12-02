@@ -51,16 +51,16 @@ function nearFire(x, z, r = 3) { return fires.find((f) => f.lit && Math.hypot(f.
 // ------------------------------------------------------------------ cooking
 function cook() {
   const inv = window.GOAPlayer.inv, f = inv.food;
-  if (f.rawMeat > 0) { f.rawMeat--; f.cookedMeat++; api.toast('Cooked venison over the fire · eat it (E) for energy'); }
-  else if (f.rawFish > 0) { f.rawFish--; f.cookedFish++; api.toast('Grilled fresh fish over the fire · eat it (E) for energy'); }
+  if (f.rawMeat > 0) { f.rawMeat--; f.cookedMeat++; api.toast('Cooked venison over the fire · eat it (E) for energy'); window.GOAScore?.add('camping', 20, 'Cooked venison'); }
+  else if (f.rawFish > 0) { f.rawFish--; f.cookedFish++; api.toast('Grilled fresh fish over the fire · eat it (E) for energy'); window.GOAScore?.add('camping', 15, 'Grilled fish'); }
   else if (!window.GOASurvival?.active?.()) { window.GOAPlayer.feed(300); api.toast('Hot camp chili and coffee · stamina restored, sprint longer for 5 minutes'); return; }
   else { api.toast('Nothing to cook · hunt, fish or forage first'); return; }
   window.GOAPlayer.sound('reload', 0.4);
 }
 function eat() {
   const f = window.GOAPlayer.inv.food;
-  if (f.cookedMeat > 0) { f.cookedMeat--; window.GOASurvival?.eat?.(45); window.GOAPlayer.feed(420); window.GOAPlayer.heal(15); api.toast('A hearty meal · hunger satisfied, stamina boosted'); return true; }
-  if (f.cookedFish > 0) { f.cookedFish--; window.GOASurvival?.eat?.(30); window.GOAPlayer.feed(300); window.GOAPlayer.heal(10); api.toast('Fresh fish · hunger eased, stamina boosted'); return true; }
+  if (f.cookedMeat > 0) { window.GOAScore?.add('camping', 8, 'Camp meal'); f.cookedMeat--; window.GOASurvival?.eat?.(45); window.GOAPlayer.feed(420); window.GOAPlayer.heal(15); api.toast('A hearty meal · hunger satisfied, stamina boosted'); return true; }
+  if (f.cookedFish > 0) { window.GOAScore?.add('camping', 6, 'Fish supper'); f.cookedFish--; window.GOASurvival?.eat?.(30); window.GOAPlayer.feed(300); window.GOAPlayer.heal(10); api.toast('Fresh fish · hunger eased, stamina boosted'); return true; }
   if (f.berries > 0) { f.berries--; window.GOASurvival?.eat?.(10); api.toast('A handful of berries'); return true; }
   return false;
 }
@@ -78,6 +78,7 @@ function onDeploy(group) {
   const tent = group.getObjectByName('tent'), box = group.getObjectByName('container') || group.getObjectByName('pack');
   camp.userData.tentPos = tent ? worldOf(tent) : null; camp.userData.boxPos = box ? worldOf(box) : new T.Vector3(center.x, 0, center.z);
   spawnCompanions(fx, fz);
+  window.GOAScore?.once(`camp:${Math.round(center.x / 150)}:${Math.round(center.z / 150)}`, 'camping', 60, 'Camp set up');
 }
 function onPack() {
   if (camp?.userData.fire) removeFire(camp.userData.fire);
@@ -88,6 +89,7 @@ function rest() {
   const next = cur === 'golden' ? 'morning' : 'golden';
   if (window.GOASurvival?.active?.()) { window.GOASurvival.sleep(); return; }
   api.setPref('tod', next); window.GOAPlayer.state.stamina = 1; window.GOAPlayer.heal(30);
+  window.GOAScore?.once(`rest:${next}:${Math.floor(performance.now() / 120000)}`, 'camping', 25, next === 'morning' ? 'A night under canvas' : 'Rested at camp');
   api.toast(next === 'morning' ? 'You sleep soundly and wake at first light' : 'A long rest · the light turns golden');
   void order;
 }
@@ -130,7 +132,7 @@ function updateNpcs(dt) {
 }
 function talk(n) {
   const av = window.GOAPeople.AVATARS.find((a) => a.id === n.id), tips = TIPS[n.id] || TIPS.guide;
-  api.toast(`${av.name}: “${tips[n.tip++ % tips.length]}”`, 4.5); n.waveT = 1.5;
+  api.toast(`${av.name}: “${tips[n.tip++ % tips.length]}”`, 4.5); n.waveT = 1.5; window.GOAScore?.once(`talk:${n.id}:${(n.tip - 1) % tips.length}`, 'camping', 5, 'Swapped stories at camp');
 }
 
 // ------------------------------------------------------------------ interactables

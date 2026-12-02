@@ -221,6 +221,7 @@ function tagAnimal(a) {
   const r = window.GOAWildlife.tag(a); if (!r) return;
   inv.food.rawMeat += r.meat; inv.trophies.push({ ...r, at: Date.now() });
   api.toast(`Tagged ${r.bull ? 'bull ' : ''}${r.name} · ${r.kg} kg · +${r.meat} meat for camp`, 3);
+  window.GOAScore?.add('hunting', 60 + r.kg * 0.9 + (r.bull ? 60 : 0), `Tagged ${r.bull ? 'bull ' : ''}${r.name} · ${r.kg} kg`, { big: true });
   window.GOASurvival?.onHarvest?.(r); hud();
 }
 
@@ -249,12 +250,18 @@ function fire(rayO, rayD) {
     const dd = d.clone(); dd.x += (Math.random() - 0.5) * 2 * spread; dd.y += (Math.random() - 0.5) * 2 * spread; dd.z += (Math.random() - 0.5) * 2 * spread; dd.normalize();
     const blocked = terrainBlock(o, dd, st.range);
     const h = window.GOAWildlife?.raycast(o.x, o.y, o.z, dd.x, dd.y, dd.z, Math.min(st.range * 1.15, blocked));
-    if (h) { hits++; const falloff = h.dist > st.range ? 0.45 : 1; const r = window.GOAWildlife.hit(h.animal, st.damage * falloff, h.zone, P.x, P.z); if (r) best = { ...h, result: r }; }
+    if (h) { hits++; const falloff = h.dist > st.range ? 0.45 : 1, fresh = !h.animal.wounded && h.animal.state !== 'down'; const r = window.GOAWildlife.hit(h.animal, st.damage * falloff, h.zone, P.x, P.z); if (r) best = { ...h, result: r, fresh: (best ? best.fresh : true) && fresh }; }
   }
   muzzleFlash();
   window.GOAWildlife?.noise(P.x, P.z, st.family === 'rifle' ? 170 : st.family === 'shotgun' ? 120 : 90);
   if (best) {
     hitMarker(best.zone === 'vital');
+    // points: a hit, more for the vitals and for distance; a clean one-shot harvest earns a bonus
+    const dist = Math.round(best.dist), longB = Math.max(0, Math.round((dist - 40) / 10) * 4) * (best.zone === 'vital' ? 1 : 0.5);
+    let pts = (best.zone === 'vital' ? 30 : 10) + longB, label = `${best.zone === 'vital' ? 'Vital hit' : 'Hit'} · ${dist} m`;
+    if (best.result === 'down' && best.fresh) { pts += 40; label = `Clean shot · ${best.animal.spec.name} · ${dist} m`; }
+    if (P.breath > 0.5 && best.zone === 'vital') { pts += 10; label += ' · steady'; }
+    window.GOAScore?.add('shooting', pts, label);
     if (best.result === 'down') api.toast(`${best.animal.spec.name} down at ${Math.round(best.dist)} m · walk up and press E to tag`, 3);
     else api.toast(`Hit · the ${best.animal.spec.name.toLowerCase()} is wounded, track it`, 2);
   }
@@ -365,6 +372,7 @@ function update(dt) {
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const id = current(), s2 = window.GOAWeapons.STATS[id]; if (s2) { const need = s2.mag - (inv.mags[id] || 0), take = Math.min(need, inv.ammo[s2.family]); inv.ammo[s2.family] -= take; inv.mags[id] = (inv.mags[id] || 0) + take; P.mag = inv.mags[id]; sound('reload'); } hud(); } }
   if (firePressed && !blocked && !P.swim) { firePressed = false; fire(); hud(); } else firePressed = false;
   if (current() === 'rod') window.GOAFishing?.hold?.((fireHeld || tin.fire) && !blocked, dt);
+  window.GOAFishing?.frame?.(dt);
   // avatar
   person.mesh.position.set(P.x, P.y, P.z); person.mesh.rotation.y = P.yaw;
   person.pose({ speed: P.swim ? Math.max(P.speed, 0.6) : P.speed, mode: P.swim ? 'idle' : aiming ? 'aim' : (st || current() === 'rod') ? 'ready' : 'idle', pitch: aiming || P.fp ? P.camPitch : 0, swayX: P.swayX, swayY: P.swayY }, dt);
