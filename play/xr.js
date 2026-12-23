@@ -3,10 +3,10 @@
  let api,T,mode='none',session=null,pending=false,snapshot=null,rig=null,menu=null,arScene=null,stage=null,model=null,reticle=null,hitSource=null,viewerSpace=null,localSpace=null,previewCamera=null,placed=false,hitReady=false,floorSpace=true,snapHeld=false;
  let supported={vr:false,ar:false},scale=.006,turn=0,dragX=null;
  // VR play and AR hunting state
- let comfort={smooth:false,vignette:true};try{Object.assign(comfort,JSON.parse(localStorage.getItem('goa-vr-comfort-v1')||'{}'));}catch{}
+ let comfort={smooth:false,vignette:true,aimDot:true};try{Object.assign(comfort,JSON.parse(localStorage.getItem('goa-vr-comfort-v1')||'{}'));}catch{}
  let vignette=null,turnRate=0;
  let padPrev=null,padRaw=null,padMode=false,padIdle=0,gazeDot=null,gazeHover=null;
- let vrPlay='look',prevBtn={},chaseYaw=0,rigYaw=0,seatOff=null,handWeapon=null,handItem='',wrist=null,wristT=0,driveIn=null,hunt=null;
+ let chaseY=null,vrPlay='look',prevBtn={},chaseYaw=0,rigYaw=0,seatOff=null,handWeapon=null,handItem='',wrist=null,wristT=0,driveIn=null,hunt=null;
  const controllers=[],clickable=[],$=id=>document.getElementById(id),point={x:0,y:0,z:0};
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  function message(text){$('xr-message').textContent=text;$('xr-overlay-message').textContent=text;}
@@ -14,7 +14,7 @@
  function own(mesh){mesh.userData.xrOwned=true;for(const m of (Array.isArray(mesh.material)?mesh.material:[mesh.material]))if(m?.map?.isCanvasTexture)m.userData.xrOwnsMap=true;return mesh;}
  function panel(value){$('xr-panel').classList.toggle('open',value===undefined?!$('xr-panel').classList.contains('open'):value);if($('xr-panel').classList.contains('open')){api.clearInput();api.openSettings(false);window.GOALocations.close();window.GOAExtension.close();}}
  function save(){snapshot={parent:api.camera.parent,position:api.camera.position.clone(),quaternion:api.camera.quaternion.clone(),near:api.camera.near,far:api.camera.far,fov:api.camera.fov,clearColor:api.renderer.getClearColor(new T.Color()),clearAlpha:api.renderer.getClearAlpha()};api.clearInput();api.stop();api.openSettings(false);panel(false);document.body.classList.add('xr-active');$('xr-overlay').classList.add('active');}
- function restore(){try{api.xrPerf?.(false);}catch{}
+ function restore(){try{api.xrPerf?.(false);api.cockpit?.(false);}catch{}gunDispose();
   try{hitSource?.cancel();}catch{}hitSource=null;viewerSpace=localSpace=null;hitReady=false;placed=false;
   if(vignette){api.camera.remove(vignette);dispose(vignette);vignette=null;}if(gazeDot){api.camera.remove(gazeDot);dispose(gazeDot);gazeDot=null;}if(padMode){padMode=false;if(wrist)wrist.scale.setScalar(1);}padPrev=null;
   if(rig){rig.remove(api.camera);if(snapshot?.parent)snapshot.parent.add(api.camera);api.scene.remove(rig);for(const c of controllers)rig.remove(c);if(menu){rig.remove(menu);dispose(menu);}rig=null;menu=null;clickable.length=0;}
@@ -34,17 +34,19 @@
  }
  function drawButton(c,text){const g=c.getContext('2d');g.fillStyle='#213b2d';g.fillRect(0,0,768,128);g.strokeStyle='#d8c493';g.lineWidth=8;g.strokeRect(4,4,760,120);g.fillStyle='#f0eddf';g.textAlign='center';g.textBaseline='middle';g.font='bold 37px sans-serif';g.fillText(text,384,64);}
  function button3D(text,y,action){const c=document.createElement('canvas');c.width=768;c.height=128;drawButton(c,text);const texture=new T.CanvasTexture(c),mesh=own(new T.Mesh(new T.PlaneGeometry(1.15,.19),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide})));mesh.position.set(0,y,-2);mesh.userData.action=action;mesh.userData.relabel=(t)=>{drawButton(c,t);texture.needsUpdate=true;};menu.add(mesh);clickable.push(mesh);return mesh;}
+ const aimLabel=()=>'Aim dot: '+(comfort.aimDot?'on':'off');
  const turnLabel=()=>'Turning: '+(comfort.smooth?'smooth':'snap 30°'),vigLabel=()=>'Comfort vignette: '+(comfort.vignette?'on':'off');
  function saveComfort(){try{localStorage.setItem('goa-vr-comfort-v1',JSON.stringify(comfort));}catch{}}
  function positionRig(){const s=api.S;rig.position.set(s.x+Math.cos(s.yaw)*5,api.groundY(s.x+Math.cos(s.yaw)*5,s.z-Math.sin(s.yaw)*5)+(floorSpace?0:1.65),s.z-Math.sin(s.yaw)*5);rig.rotation.y=s.yaw+Math.PI;api.camera.position.set(0,0,0);api.camera.quaternion.identity();}
  function viewpoint(id){if(mode!=='vr')return;api.travel(id);api.clearInput();positionRig();message('VR lookout: '+window.GOALocations.list().find(p=>p.id===id).name+'. Trigger selects menu buttons; grip exits.');}
  function buildVR(){
-  rig=new T.Group();rig.name='VR viewer origin';api.scene.add(rig);rig.add(api.camera);api.camera.near=.05;api.camera.updateProjectionMatrix();positionRig();
+  rig=new T.Group();rig.name='VR viewer origin';api.scene.add(rig);rig.add(api.camera);api.camera.near=.02;api.camera.updateProjectionMatrix();positionRig();
   menu=new T.Group();rig.add(menu);
   button3D('Drive · chase view',2.2,()=>setVRPlay('drive-chase'));button3D('Drive · driver seat',1.98,()=>setVRPlay('drive-seat'));button3D('Walk & hunt on foot',1.76,()=>setVRPlay('walk'));button3D('Lookout (paused)',1.54,()=>setVRPlay('look'));
   const tb=button3D(turnLabel(),1.28,()=>{comfort.smooth=!comfort.smooth;saveComfort();tb.userData.relabel(turnLabel());});
   const vb=button3D(vigLabel(),1.06,()=>{comfort.vignette=!comfort.vignette;saveComfort();vb.userData.relabel(vigLabel());});
-  button3D('River Valley',.84,()=>viewpoint('river-valley'));button3D('Snowy Mountain',.62,()=>viewpoint('snowy-mountain'));button3D('Exit VR',.40,end);
+  const ab=button3D(aimLabel(),.84,()=>{comfort.aimDot=!comfort.aimDot;saveComfort();ab.userData.relabel(aimLabel());});
+  button3D('River Valley',1.28,()=>viewpoint('river-valley')).position.x=1.25;button3D('Snowy Mountain',1.06,()=>viewpoint('snowy-mountain')).position.x=1.25;button3D('Exit VR',.62,end);
   vignette=own(new T.Mesh(new T.RingGeometry(.15,.9,48,1),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,depthTest:false,depthWrite:false})));vignette.position.z=-.3;vignette.renderOrder=999;vignette.visible=false;api.camera.add(vignette);
   gazeDot=own(new T.Mesh(new T.RingGeometry(.006,.011,24),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthTest:false})));gazeDot.position.z=-1;gazeDot.renderOrder=1000;gazeDot.visible=false;api.camera.add(gazeDot);
   wrist=makeWrist();
@@ -109,6 +111,7 @@
   if(mode==='preview'){previewCamera.aspect=innerWidth/innerHeight;previewCamera.updateProjectionMatrix();api.renderer.render(arScene,previewCamera);}
  }
  function init(hooks){api=hooks;T=window.THREE;api.renderer.xr.enabled=true;api.renderer.xr.setFoveation(1);
+  {const sc=window.GOAScore;if(sc&&!sc.__vr){const add=sc.add;sc.add=function(cat,pts,label,opts){const n=add.call(this,cat,pts,label,opts);if(n)popText(label,n);return n;};sc.__vr=true;}}
   const chip=document.createElement('button');chip.className='chip';chip.textContent='VR / AR';chip.onclick=()=>panel();$('tools').prepend(chip);
   const pauseButton=document.createElement('button');pauseButton.className='btn';pauseButton.textContent='VR / AR';pauseButton.onclick=()=>panel(true);$('settings').querySelector('.sethead').insertBefore(pauseButton,$('setclose'));
   const el=document.createElement('section');el.id='xr-panel';el.className='sheet card';el.setAttribute('role','dialog');el.setAttribute('aria-label','VR and AR modes');el.innerHTML='<div class="sethead"><b>STEP INTO THE OUTDOORS</b><button id="xr-close" class="btn">Close</button></div><div class="xr-content"><h3>Virtual reality: drive, walk and hunt</h3><p>Drive with your controllers (right trigger gas, left trigger brake, left stick steer, right grip handbrake, A nitro, X reset) from a chase view or the driver’s seat. Or step out and walk the valley: left stick moves, right stick snap-turns, right trigger fires or casts, A interacts, X reloads, Y switches item. B shows the menu.</p><button class="btn dark" id="xr-vr" disabled>Checking VR…</button><h3>Hunt in augmented reality</h3><p>Deer, elk, foxes, hares, coyotes, bears, wolves and wild boar roam your real floor through your phone or headset. Tap the screen (or pull the trigger) to fire at the crosshair with your outfitter weapon.</p><button class="btn dark" id="xr-arhunt" disabled>Checking AR…</button><h3>Augmented reality tabletop</h3><p>Place a miniature of your current location, vehicle, forest and packed camp items on a real surface. AR uses camera passthrough provided by a compatible device and browser.</p><button class="btn dark" id="xr-ar" disabled>Checking AR…</button><h3>Try the tabletop without a headset</h3><p>The desktop preview uses the same miniature scene. Drag to rotate, or use the screen controls.</p><button class="btn" id="xr-preview">Preview tabletop</button><button class="btn" id="xr-check">Check devices again</button><p id="xr-message" role="status">Checking XR support…</p><small>Immersive modes require HTTPS, browser permission and compatible hardware. The game does not record or upload camera video. Use your device’s system exit control at any time.</small></div>';
@@ -154,7 +157,7 @@
  function gazePick(){const [o,d]=gazeRay();return new T.Raycaster(o,d,0,6).intersectObjects(clickable,false)[0];}
  function hand(name){return controllers.find(c=>c.userData.hand===name)||controllers[name==='left'?0:1];}
  function setVRPlay(m){
-  const P=api.player?.();vrPlay=m;menu.visible=m==='look';seatOff=null;
+  const P=api.player?.();vrPlay=m;menu.visible=m==='look';seatOff=null;api.cockpit?.(m==='drive-seat');
   if(m.startsWith('drive')){if(P?.onFoot())P.enterVehicle(true);if(window.GOASurvival?.noVehicle?.()){vrPlay='walk';message('Survival: the truck will not start. Walking instead.');return setVRPlay('walk');}chaseYaw=api.S.yaw;api.S.ctrl=true;message((m==='drive-seat'?'Driver seat. Right stick click recentres your view. ':'Chase view. ')+'Right trigger gas, left trigger brake, either stick steers. Y steps out, B shows the menu.');}
   else if(m==='walk'){if(!P?.onFoot()){api.S.vx=api.S.vz=0;api.S.air=false;P?.exitVehicle();}rigYaw=P?.state.camYaw??api.S.yaw;message('On foot. Left stick walks (click it to sprint), right stick turns, right trigger fires, A interacts or gets in the truck, B opens the menu.');}
   else positionRig();
@@ -164,6 +167,7 @@
  function playFrame(dt,time){
   const inp=readXR(),S=api.S,P=api.player?.(),pad=readPad(),pp=(i)=>!!pad?.pressed[i];
   if(edge('menuR',inp.right.b)||pp(9))menu.visible=!menu.visible;
+  setLines(!gun.w);popFrame(dt);
   // menu with a pad: look at a button and press A / Cross
   if(gazeDot)gazeDot.visible=padMode;
   if(menu.visible&&padMode){const hit=gazePick(),m=hit?.object||null;if(m!==gazeHover){if(gazeHover)gazeHover.scale.setScalar(1);gazeHover=m;if(m)m.scale.setScalar(1.08);}if(m&&pp(0)){m.userData.action?.();padRumble(.3,60);}}
@@ -173,20 +177,24 @@
    const st=Math.abs(inp.left.x)>=Math.abs(inp.right.x)?inp.left.x:inp.right.x;
    const pst=pad&&Math.abs(pad.steer)>Math.abs(st)?pad.steer:st;
    driveIn=menu.visible?{throttle:0,brake:.5,steer:0,handbrake:0,nitro:0}:{throttle:Math.max(inp.right.trig,-Math.min(0,inp.right.y),pad?.throttle||0),brake:Math.max(inp.left.trig,Math.max(0,inp.right.y),pad?.brake||0),steer:clamp(pst,-1,1),handbrake:Math.max(inp.right.grip>.55?1:0,pad?.handbrake||0),nitro:Math.max(inp.right.a?1:0,pad?.nitro||0)};
-   if(pad&&!menu.visible){if(pp(3)){if(Math.hypot(S.vx,S.vz)>1.5)message('Stop the vehicle to step out.');else return setVRPlay('walk');}if(pp(2))api.resetCar?.();if(pp(15))return setVRPlay(vrPlay==='drive-seat'?'drive-chase':'drive-seat');if(pp(8))seatOff=null;}
+   if(pad&&!menu.visible){if(pp(3)){if(Math.hypot(S.vx,S.vz)>1.5)message('Stop the vehicle to step out.');else return setVRPlay('walk');}if(pp(2))api.resetCar?.();if(pp(15))return setVRPlay(vrPlay==='drive-seat'?'drive-chase':'drive-seat');}
    if(edge('outY',inp.left.b)&&!menu.visible){if(Math.hypot(S.vx,S.vz)>1.5)message('Stop the vehicle to step out.');else return setVRPlay('walk');}
    api.physicsStep(dt);driveIn=null;
    if(edge('resetX',inp.left.a))api.resetCar?.();
    if(vrPlay==='drive-chase'){
     let d=S.yaw-chaseYaw;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;chaseYaw+=d*Math.min(1,dt*2.4);
-    const bx=S.x-Math.sin(chaseYaw)*7.5,bz=S.z-Math.cos(chaseYaw)*7.5;
-    rig.position.set(bx,Math.max(S.y+2.7,api.groundY(bx,bz)+1.2)-headH,bz);rig.rotation.y=chaseYaw+Math.PI;
+    const vs=api.vehSize?.()||{len:4,h:1.5},cd=vs.len*1.75+1,ch=vs.h*1.35+0.7; // chase distance and height follow the vehicle's size
+    const bx=S.x-Math.sin(chaseYaw)*cd,bz=S.z-Math.cos(chaseYaw)*cd,ty=Math.max(S.y+ch,api.groundY(bx,bz)+1.2)-headH;
+    chaseY=chaseY==null?ty:chaseY+(ty-chaseY)*Math.min(1,dt*3);rig.position.set(bx,chaseY,bz);rig.rotation.y=chaseYaw+Math.PI;
    }else{
-    if(!seatOff||edge('recentre',inp.right.stick))seatOff={x:api.camera.position.x,z:api.camera.position.z};
-    const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw),rx=-Math.cos(S.yaw),rz=Math.sin(S.yaw),side=-0.38,fwd=0.1;
+    // the head lands on the car's own driver's eye point, whatever your real height or where you stand; the
+    // right stick click recentres (sit up straight and click)
+    if(!seatOff||edge('recentre',inp.right.stick)||pp(8))seatOff={x:api.camera.position.x,y:api.camera.position.y,z:api.camera.position.z};
     rig.rotation.y=S.yaw+Math.PI;
     const c=Math.cos(rig.rotation.y),sn=Math.sin(rig.rotation.y),ox=seatOff.x*c+seatOff.z*sn,oz=-seatOff.x*sn+seatOff.z*c;
-    rig.position.set(S.x+rx*side+fx*fwd-ox,S.y+1.3-headH,S.z+rz*side+fz*fwd-oz);
+    const e=api.driverEye?.();
+    if(e)rig.position.set(e.x-ox,e.y-seatOff.y,e.z-oz);
+    else{const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw),rx=-Math.cos(S.yaw),rz=Math.sin(S.yaw);rig.position.set(S.x-rx*0.38+fx*0.1-ox,S.y+1.3-seatOff.y,S.z-rz*0.38+fz*0.1-oz);}
    }
   }else if(vrPlay==='walk'&&P){
    if(!P.onFoot()){setVRPlay('drive-seat');return;} // A on the "Drive" prompt put you in the truck
@@ -200,22 +208,124 @@
    const rc=hand('right'),o=new T.Vector3(),d=new T.Vector3(0,0,-1);rc.updateWorldMatrix(true,false);o.setFromMatrixPosition(rc.matrixWorld);d.applyMatrix4(new T.Matrix4().extractRotation(rc.matrixWorld));
    const padFire=!!pad&&!menu.visible&&edge('padFire',(pad.trigR||0)>.6);
    if(padMode){const g=gazeRay();o.copy(g[0]);d.copy(g[1]);} // with a pad you aim where you look
-   if(padFire)padRumble(.6,110);
+   else if(gun.ray(o,d,inp,dt)){} // a held gun shoots down its barrel, from the muzzle
+   const fT0=P.state.fireT;
    P.updateXR(dt,{mx,mz:-my,run:!!prevBtn.sprintOn,yaw:headYaw(),fire:!menu.visible&&(edge('fire',inp.right.trig>.6)||padFire),fireHeld:inp.right.trig>.5||(pad?.trigR||0)>.5,interact:edge('interact',inp.right.a)||(!menu.visible&&pp(0)),reload:edge('reload',inp.left.a)||pp(2),cycle:edge('cycle',inp.left.b),rayO:o,rayD:d});
+   if(P.state.fireT>fT0+.01){gun.shot();if(padFire)padRumble(.6,110);}
    const ps=P.position();rig.position.set(ps.x,ps.y+(floorSpace?0:1.6),ps.z);rig.rotation.y=rigYaw;
-   updateHandItem(false);
+   updateHandItem(false);gun.frame(dt,inp);
   }
   if(vignette){const sp=vrPlay==='walk'&&P?Math.min(1,P.state.speed/3)+Math.min(1,Math.abs(turnRate)/2):vrPlay==='drive-seat'?Math.min(1,Math.abs(S.w||0)*.8):0;const target=comfort.vignette?Math.min(.85,sp*.8):0;vignette.material.opacity+=(target-vignette.material.opacity)*Math.min(1,dt*6);vignette.visible=vignette.material.opacity>.02;}
   api.tickVR(dt,time);
   wristT-=dt;if(wristT<=0){wristT=.25;drawWrist();}
  }
+ /* ---------------------------------------------------------------- VR gun handling
+    The gun sits in the right hand by its pistol grip (not the butt) and shoots straight down its barrel from the
+    muzzle, so where it points is where the shot goes. Bring the left controller to the fore-end and hold its grip
+    to shoulder it with two hands: the gun then lines up between your hands and steadies. Raise a scoped rifle to
+    your eye to look through a live, magnified scope. Kick on every shot, felt in the controllers, and an aim dot
+    (Settings in the VR menu) that turns red over an animal in range. */
+ const GRIP={rifle:{g:.37,f:.6,s:.07,e:.28},shotgun:{g:.35,f:.64,s:.1,e:.28},handgun:{g:.0,f:.0,s:0,e:0}};
+ const gun={
+  w:null,id:'',root:null,two:false,kick:0,q:null,dot:null,lens:null,ret:null,rt:null,cam:null,flash:null,flashT:0,scoped:false,st:null,
+  hold(w,id){
+   this.release();this.w=w;this.id=id;this.st=window.GOAWeapons.STATS[id];const k=GRIP[this.st.family]||GRIP.rifle;this.k=k;
+   this.root=new T.Group();this.root.name='VR gun';rig.add(this.root);
+   w.rotation.set(0,Math.PI,0);w.position.set(0,.035,k.g);this.root.add(w); // grip at the hand, bore above it
+   this.q=null;this.two=false;this.kick=0;
+   const scoped=(this.st.family==='rifle')||id==='shotgun-scoped';
+   if(scoped){
+    if(!this.rt){this.rt=new T.WebGLRenderTarget(384,384,{type:T.HalfFloatType});this.cam=new T.PerspectiveCamera(8,1,.2,3000);}
+    this.cam.fov=30/Math.max(1.5,this.st.zoom||4);this.cam.updateProjectionMatrix();
+    this.lens=own(new T.Mesh(new T.CircleGeometry(.0195,32),new T.MeshBasicMaterial({map:this.rt.texture,side:T.DoubleSide})));
+    this.ret=own(new T.Mesh(new T.CircleGeometry(.0195,32),new T.MeshBasicMaterial({map:reticleTex(),transparent:true,depthWrite:false,side:T.DoubleSide})));
+    for(const [m,dz] of [[this.lens,-.002],[this.ret,-.0028]]){m.position.set(0,k.s,k.e+dz);m.rotation.y=Math.PI;m.visible=false;w.add(m);}
+   }else{this.lens=this.ret=null;}
+   if(!this.dot){this.dot=own(new T.Mesh(new T.RingGeometry(.35,1,20),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75,depthTest:false,depthWrite:false})));this.dot.renderOrder=1001;api.scene.add(this.dot);}
+   if(!this.flash){this.flash=own(new T.Mesh(new T.PlaneGeometry(.16,.16),new T.MeshBasicMaterial({map:flashTex(),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide})));this.flash.visible=false;api.scene.add(this.flash);}
+   setLines(false);
+  },
+  release(){if(this.root){this.root.parent?.remove(this.root);this.root=null;}if(this.lens){this.lens.parent?.remove(this.lens);dispose(this.lens);dispose(this.ret);this.lens=this.ret=null;}this.w=null;this.id='';if(this.dot)this.dot.visible=false;setLines(true);},
+  // the barrel ray for this frame; false when no gun is held (the rod casts down the controller ray)
+  ray(o,d,inp,dt){
+   if(!this.w||!this.root)return false;this.pose(inp,dt);this.posed=true;
+   this.w.updateWorldMatrix(true,false);o.set(0,.03,this.w.userData.muzzle||1).applyMatrix4(this.w.matrixWorld);
+   const b=new T.Vector3(0,.03,0).applyMatrix4(this.w.matrixWorld);d.copy(o).sub(b).normalize();return true;
+  },
+  pose(inp,dt){
+   const rc=hand('right'),lc=hand('left'),R=this.root;
+   R.position.copy(rc.position);
+   let target=rc.quaternion.clone();
+   // two hands: left controller near the fore-end with its grip held (any distance once held, up to 70 cm)
+   const fore=new T.Vector3(0,-.01,-this.k.f).applyQuaternion(rc.quaternion).add(rc.position);
+   const lg=inp.left.grip>.5,dl=lc.position.distanceTo(fore),span=lc.position.distanceTo(rc.position);
+   if(this.k.f>0){if(!this.two&&lg&&dl<.2)this.two=true;else if(this.two&&(!lg||span>.75||span<.12))this.two=false;}
+   if(this.two){const up=new T.Vector3(0,1,0).applyQuaternion(rc.quaternion);const m=new T.Matrix4().lookAt(rc.position,lc.position,up);target.setFromRotationMatrix(m);}
+   // steady the hand a little (more when shouldered or looking through the scope), then the recoil
+   const k=1-Math.exp(-dt*(this.scoped?14:this.two?30:40));
+   if(!this.q)this.q=target.clone();else this.q.slerp(target,k);
+   R.quaternion.copy(this.q);
+   this.kick=Math.max(0,this.kick-dt*7);const kk=this.kick*this.kick;
+   if(kk>0){R.translateZ(.06*kk*(this.two?.6:1));R.rotateX(.16*kk*(this.two?.55:1));}
+  },
+  shot(){
+   if(!this.w)return;this.kick=1;const f=this.st?.family;const v=f==='shotgun'?1:f==='rifle'?.85:.6;
+   pulse('right',v,f==='handgun'?60:90);if(this.two)pulse('left',v*.7,80);
+   this.w.updateWorldMatrix(true,false);const m=new T.Vector3(0,.03,(this.w.userData.muzzle||1)+.06).applyMatrix4(this.w.matrixWorld);
+   this.flash.position.copy(m);this.flash.quaternion.copy(api.camera.getWorldQuaternion(new T.Quaternion()));this.flash.rotation.z=Math.random()*6.28;this.flash.scale.setScalar(f==='shotgun'?1.4:1);this.flash.visible=true;this.flashT=.05;
+  },
+  frame(dt,inp){
+   if(this.flash&&this.flashT>0){this.flashT-=dt;if(this.flashT<=0)this.flash.visible=false;}
+   if(!this.w||!this.root){if(this.dot)this.dot.visible=false;return;}
+   if(!this.posed)this.pose(inp,dt);this.posed=false;this.root.updateWorldMatrix(true,true);
+   const o=new T.Vector3(),d=new T.Vector3();o.set(0,.03,this.w.userData.muzzle||1).applyMatrix4(this.w.matrixWorld);d.copy(o).sub(new T.Vector3(0,.03,0).applyMatrix4(this.w.matrixWorld)).normalize();
+   // scope up to the eye: render the magnified view into the lens
+   const head=api.camera.getWorldPosition(new T.Vector3());
+   if(this.lens){const ep=new T.Vector3(0,this.k.s,this.k.e).applyMatrix4(this.w.matrixWorld);this.scoped=ep.distanceTo(head)<.2&&!menu?.visible;this.lens.visible=this.ret.visible=this.scoped;if(this.scoped)this.renderScope(o,d);}else this.scoped=false;
+   // aim dot along the barrel: red at the animal it would hit, otherwise a faint ring at 40 m
+   const show=comfort.aimDot&&!menu?.visible&&!this.scoped;this.dot.visible=show;
+   if(show){const range=this.st?.range||100,h=window.GOAWildlife?.raycast?.(o.x,o.y,o.z,d.x,d.y,d.z,range);const dist=h?h.dist:Math.min(40,range);
+    this.dot.position.copy(o).addScaledVector(d,dist);this.dot.quaternion.copy(api.camera.getWorldQuaternion(new T.Quaternion()));this.dot.scale.setScalar(Math.max(.012,head.distanceTo(this.dot.position)*.0035));
+    this.dot.material.color.set(h?(h.zone==='vital'?'#ff3b2f':'#ff9a2f'):'#ffffff');this.dot.material.opacity=h?.95:.55;}
+  },
+  renderScope(o,d){
+   const r=api.renderer,cam=this.cam,front=new T.Vector3(0,this.k.s,.62).applyMatrix4(this.w.matrixWorld);
+   cam.position.copy(front);cam.quaternion.copy(this.root.getWorldQuaternion(new T.Quaternion()));cam.updateMatrixWorld();
+   const xrOn=r.xr.enabled,cur=r.getRenderTarget(),sh=r.shadowMap.autoUpdate;
+   this.root.visible=false;if(menu)menu.visible=false;if(this.dot)this.dot.visible=false;
+   r.xr.enabled=false;r.shadowMap.autoUpdate=false;r.setRenderTarget(this.rt);r.clear();r.render(api.scene,cam);
+   r.xr.enabled=xrOn;r.shadowMap.autoUpdate=sh;r.setRenderTarget(cur);this.root.visible=true;
+  },
+ };
+ // points in VR: the page's pop-ups are not visible in the headset, so each award floats up in front of you
+ const pops=[];
+ function popText(label,pts){
+  if(mode!=='vr'||!rig)return;const c=document.createElement('canvas');c.width=768;c.height=160;const g=c.getContext('2d');
+  g.font='bold 64px sans-serif';g.textAlign='center';g.fillStyle='rgba(16,26,20,.72)';g.beginPath();g.roundRect?.(24,20,720,120,40);g.fill();
+  g.fillStyle='#ffd166';g.fillText('+'+pts,384,84);g.font='30px sans-serif';g.fillStyle='#f0eddf';g.fillText(String(label).slice(0,44),384,126);
+  const m=own(new T.Mesh(new T.PlaneGeometry(.6,.125),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthTest:false,depthWrite:false})));m.renderOrder=1002;
+  const head=api.camera.getWorldPosition(new T.Vector3()),dir=api.camera.getWorldDirection(new T.Vector3());dir.y=Math.max(-.2,Math.min(.2,dir.y));dir.normalize();
+  m.position.copy(head).addScaledVector(dir,1.6);m.position.y-=.15+pops.length*.14;m.quaternion.copy(api.camera.getWorldQuaternion(new T.Quaternion()));api.scene.add(m);pops.push({m,t:0});
+ }
+ function popFrame(dt){for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.t+=dt;p.m.position.y+=dt*.12;p.m.material.opacity=Math.min(1,(2.2-p.t)/.5);if(p.t>2.2){api.scene.remove(p.m);dispose(p.m);pops.splice(i,1);}}}
+ function gunDispose(){for(const p of pops.splice(0)){api.scene.remove(p.m);dispose(p.m);}gun.release();if(gun.dot){api.scene.remove(gun.dot);dispose(gun.dot);gun.dot=null;}if(gun.flash){api.scene.remove(gun.flash);dispose(gun.flash);gun.flash=null;}if(gun.rt){gun.rt.dispose();gun.rt=null;}}
+ function setLines(on){for(const c of controllers){const l=c.children.find(o=>o.isLine);if(l)l.visible=on||!!menu?.visible;}}
+ function pulse(h,v,ms){try{for(const src of session?.inputSources||[])if(src.handedness===h)src.gamepad?.hapticActuators?.[0]?.pulse?.(v,ms);}catch{}}
+ let _retTex=null,_flashTex=null;
+ function reticleTex(){if(_retTex)return _retTex;const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  const grd=g.createRadialGradient(128,128,96,128,128,128);grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,1)');g.fillStyle=grd;g.fillRect(0,0,256,256);
+  g.fillStyle='#000';for(const [x,y,w,h] of [[0,126,92,4],[164,126,92,4],[126,164,4,92],[126,0,4,92]])g.fillRect(x,y,w,h);g.fillRect(92,127.5,72,1);g.fillRect(127.5,92,1,72);
+  g.fillStyle='#ff3020';g.beginPath();g.arc(128,128,2.2,0,6.29);g.fill();_retTex=new T.CanvasTexture(c);_retTex.colorSpace=T.SRGBColorSpace;return _retTex;}
+ function flashTex(){if(_flashTex)return _flashTex;const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const grd=g.createRadialGradient(64,64,0,64,64,64);grd.addColorStop(0,'rgba(255,250,220,1)');grd.addColorStop(.25,'rgba(255,190,90,.9)');grd.addColorStop(1,'rgba(255,120,30,0)');g.fillStyle=grd;
+  for(let i=0;i<7;i++){g.save();g.translate(64,64);g.rotate(i/7*6.283);g.beginPath();g.moveTo(-7,0);g.lineTo(0,-62);g.lineTo(7,0);g.fill();g.restore();}g.beginPath();g.arc(64,64,30,0,6.29);g.fill();_flashTex=new T.CanvasTexture(c);return _flashTex;}
  function updateHandItem(force){
   const P=api.player?.(),item=vrPlay==='walk'&&P?.onFoot()?P.current():'';
   if(!force&&item===handItem)return;handItem=item;
   if(handWeapon){handWeapon.parent?.remove(handWeapon);handWeapon=null;}
+  gun.release();
   if(!item)return;
   handWeapon=window.GOAWeapons?.STATS[item]?window.GOAWeapons.build(item):item==='rod'?window.GOAFishing?.rodModel?.():null;
-  if(handWeapon){if(padMode){handWeapon.rotation.set(0,Math.PI,0);handWeapon.position.set(.16,-.2,-.32);api.camera.add(handWeapon);}else{handWeapon.rotation.set(0,Math.PI,0);handWeapon.position.set(0,-.04,.12);hand('right').add(handWeapon);}}
+  if(handWeapon){if(padMode){handWeapon.rotation.set(0,Math.PI,0);handWeapon.position.set(.16,-.2,-.32);api.camera.add(handWeapon);}else if(window.GOAWeapons?.STATS[item])gun.hold(handWeapon,item);else{handWeapon.rotation.set(0,Math.PI,0);handWeapon.position.set(0,-.04,.12);hand('right').add(handWeapon);}}
  }
  function makeWrist(){
   const c=document.createElement('canvas');c.width=512;c.height=256;const tex=new T.CanvasTexture(c);
@@ -296,5 +406,5 @@
    m.pose(dt,time);
   });
  }
- window.GOAXR={init,frame,setPlay(m){if(mode==='vr')setVRPlay(m);},comfort(){return {...comfort};},driveInput(){return driveIn;},huntState(){return hunt;},vrPlay(){return vrPlay;},active(){return mode!=='none';},previewActive(){return mode==='preview';},isOpen(){return !!$('xr-panel')?.classList.contains('open');},open:panel,close(){panel(false);},end,worldPosition(){if(mode==='vr')return api.camera.getWorldPosition(new T.Vector3());return null;},state(){return {mode,pending,supported:{...supported},placed,hitReady};}};
+ window.GOAXR={__gun:gun,init,frame,setPlay(m){if(mode==='vr')setVRPlay(m);},comfort(){return {...comfort};},driveInput(){return driveIn;},huntState(){return hunt;},vrPlay(){return vrPlay;},active(){return mode!=='none';},previewActive(){return mode==='preview';},isOpen(){return !!$('xr-panel')?.classList.contains('open');},open:panel,close(){panel(false);},end,worldPosition(){if(mode==='vr')return api.camera.getWorldPosition(new T.Vector3());return null;},state(){return {mode,pending,supported:{...supported},placed,hitReady};}};
 })();

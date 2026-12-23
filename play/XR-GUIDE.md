@@ -21,6 +21,16 @@ Connect a headset and use a browser that supports immersive WebXR VR. Choose **E
 - **Walk & hunt on foot**: left stick walks where you look (click it to sprint), right stick turns (snap 30° by default, or smooth), right trigger fires (or casts and reels with the rod), A interacts (tag, cook, open caches, fill canteen…) and **gets in the truck** at the Drive prompt, X reloads, Y switches weapon / rod / hatchet / knife, B opens the menu. Your weapon is held in your right hand; the wrist display shows ammunition, health, Survival needs and the current prompt.
 - **Lookout (paused)** is the original stationary viewpoint; River Valley and Snowy Mountain jump there.
 
+## VR driving: the driver's seat
+**Driver seat** puts your eyes on each car's own driving position, worked out from its shape, whatever your height or where you stand. If it feels off, sit up straight and click the right stick to recentre. The seat has a cabin: a dashboard with gauges, a steering wheel that turns with the front wheels, door panels, seats and, on closed cars, the pillars and roof lining. The car's top half is opened up so you can see out. In the chase view, the camera distance and height now match the car's size.
+
+## VR hunting: holding and aiming the gun
+- **One hand:** you hold the gun by its grip, and it shoots straight down the barrel from the muzzle, so where the gun points is where the shot goes.
+- **Two hands:** bring your left controller to the front of the gun and hold its grip button to shoulder it. The gun lines up between your hands and holds much steadier. Let go of the grip to go back to one hand.
+- **Scope:** raise a scoped rifle (or the scoped shotgun) to your eye and you look through a live, magnified scope with a crosshair.
+- **Aim dot:** a faint ring sits along the barrel. It turns orange over an animal in range and red over its vital zone. You can switch it off in the VR menu (B) under **Aim dot**.
+- **Feedback:** every shot kicks the gun back and up, buzzes the controller (both controllers when shouldered) and shows a muzzle flash. Points float up in front of you.
+
 ## Phone VR viewers (Google Cardboard and 360° video headsets)
 
 Any basic viewer that holds a phone works, with or without a button. No WebXR is needed, so iPhone works too.
