@@ -63,7 +63,7 @@ function prefDefaults() {
   return {
     vehicle: 'rally',
     handling: 'balanced', steer: 1, steerSpeed: 1, throttle: 1, brake: 1, handbrake: true, assist: true, units: 'kmh',
-    camLag: 1, showFps: false, speedSteer: 1, camAim: 1, cineCut: 85, dynRes: true, brightness: 1, vivid: 1, rainGlass: true, sfxVol: 1,
+    camLag: 1, showFps: false, speedSteer: 1, camAim: 1, cineCut: 85, dynRes: true, brightness: 1, vivid: 1, look: 'vivid', rainGlass: true, sfxVol: 1,
     showMap: true, showDial: true, showLap: true, showSurface: true,
     camMode: 0, camDist: tv('camdistance', 6.4), camHeight: tv('camheight', 1.9), fov: 58, camShake: true,
     quality: 'high', ...QUALITY.high, weatherAmt: 1, tod: 'season',
@@ -138,11 +138,28 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, pow
 renderer.setPixelRatio(window.devicePixelRatio || 1);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = T.ACESFilmicToneMapping;
+/* The "sunlit cinematic" look: a film-style grade built into the tone map itself, so it costs nothing extra and shows
+   the same in a Meta Quest headset as on a monitor (WebXR has no post-processing). Shade leans teal, sunlight leans
+   warm, colours are richer and the contrast has a gentle S-curve, like a modern open-world crime epic at golden hour. */
+T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
+vec3 CustomToneMapping( vec3 color ) {
+  float l0 = dot( color * toneMappingExposure, vec3( 0.2126, 0.7152, 0.0722 ) );
+  color *= mix( vec3( 0.88, 1.0, 1.14 ), vec3( 1.0 ), smoothstep( 0.0, 0.35, l0 ) );
+  color *= mix( vec3( 1.0 ), vec3( 1.12, 1.0, 0.84 ), smoothstep( 0.3, 1.6, l0 ) );
+  color = ACESFilmicToneMapping( color * 1.06 );
+  float g = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+  color = max( mix( vec3( g ), color, 1.26 ), 0.0 );
+  color = clamp( color, 0.0, 1.0 );
+  return mix( color, color * color * ( 3.0 - 2.0 * color ), 0.3 );
+}`);
+const LOOK_MATS = new Set(); // car paint and chrome that turn glossier in the cinematic look
+let appliedLook = null;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 let software = false;
+const IS_QUEST = /OculusBrowser|Quest|Meta Quest|MetaQuest/i.test(navigator.userAgent);
 try {
   const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
@@ -1328,7 +1345,7 @@ async function loadVehicle(id) {
     const out = ms.map((m) => {
       const p = new T.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, color: m.color, roughness: Math.max(0.35, m.roughness ?? 0.5), metalness: Math.min(0.35, m.metalness ?? 0), clearcoat: 0.5, clearcoatRoughness: 0.18, aoMap: m.aoMap, emissiveMap: m.emissiveMap, emissive: m.emissive });
       if (p.metalnessMap) p.metalness = 0.4;
-      dirtify(p); return p;
+      dirtify(p); LOOK_MATS.add(p); appliedLook = null; return p;
     });
     o.material = Array.isArray(o.material) ? out : out[0];
   });
@@ -1410,7 +1427,7 @@ function buildWheel(st, R, Wd, outward) {
   const tyreMat = new T.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.86, metalness: 0, bumpMap: treadBump(st.tread, trStart / (n - 1), trEnd / (n - 1)), bumpScale: 2.2, side: T.DoubleSide });
   const tyre = new T.Mesh(lat, tyreMat); tyre.castShadow = true; tyre.receiveShadow = true; g.add(tyre);
   // rim
-  const rimMat = new T.MeshPhysicalMaterial({ color: st.rimCol, metalness: st.metal, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  const rimMat = new T.MeshPhysicalMaterial({ color: st.rimCol, metalness: st.metal, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.15 }); LOOK_MATS.add(rimMat); appliedLook = null;
   const darkMat = new T.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.7, metalness: 0.3 });
   const discMat = new T.MeshStandardMaterial({ color: 0x77736e, roughness: 0.45, metalness: 0.9 });
   const rimG = [], darkG = [], discG = [];
@@ -1869,6 +1886,7 @@ const TABS = {
     { k: 'aa', label: 'Smooth edges', type: 'choice', options: [[0, 'Off'], [4, '4x'], [8, '8x']], g: 1, hint: 'Anti-aliasing on the edges of trees, rails and the car.' },
     { k: 'aniso', label: 'Ground texture sharpness', type: 'choice', options: [[2, 'Low'], [4, 'Medium'], [8, 'High'], [16, 'Highest']], g: 1, hint: 'Keeps the road and the gravel crisp when they are far ahead and at a low angle.' },
     { k: 'sharpen', label: 'Sharpen', type: 'toggle', g: 1, hint: 'A light sharpening that brings out the gravel, bark and rock.' },
+    { k: 'look', label: 'Look', type: 'choice', options: [['vivid', 'Sunlit cinematic'], ['natural', 'Natural']], hint: 'Sunlit cinematic: warm sun, teal shade, rich colour and glossy reflections. Works in VR too.' },
     { k: 'vivid', label: 'Colour', type: 'range', min: 0.6, max: 1.4, step: 0.05, fmt: pct, hint: 'Lower is quieter and closer to film, higher is richer.' },
     { k: 'lens', label: 'Lens effects', type: 'toggle', g: 1, hint: 'A soft vignette and speed blur when going fast or on nitro.' },
     { type: 'head', label: 'Scenery' },
@@ -2057,8 +2075,35 @@ function applyPixelRatio() {
   if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
   if (lensPass) lensPass.uniforms.uTexel.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
 }
+function applyLook() {
+  const v = P.look !== 'natural';
+  if (appliedLook === v) return; appliedLook = v;
+  const want = v ? T.CustomToneMapping : T.ACESFilmicToneMapping;
+  if (renderer.toneMapping !== want) {
+    renderer.toneMapping = want;
+    scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+    if (composer) for (const ps of composer.passes) if (ps.material) ps.material.needsUpdate = true;
+  }
+  for (const m of LOOK_MATS) {
+    const b = m.userData.lookBase || (m.userData.lookBase = { r: m.roughness, cc: m.clearcoat, ccr: m.clearcoatRoughness, e: m.envMapIntensity });
+    m.roughness = v ? Math.min(b.r, 0.26) : b.r; m.clearcoat = v ? 1 : b.cc; m.clearcoatRoughness = v ? 0.05 : b.ccr; m.envMapIntensity = v ? 1.35 : b.e;
+  }
+  envDirty = 1;
+}
+/* While a VR session runs on a headset: keep 72-90 frames a second on a Quest-class mobile GPU. Shadows stay but
+   soften and shorten, 3D trees and ground plants come in closer, the far view pulls in a little. All restored after. */
+let xrSaved = null;
+function xrPerf(on) {
+  const keys = ['shadowRes', 'shadowDist', 'tree3dDist', 'grass', 'drawDist', 'dust', 'birds'];
+  if (on && !xrSaved) {
+    xrSaved = {}; for (const k of keys) xrSaved[k] = P[k];
+    Object.assign(P, { shadowRes: 1024, shadowDist: Math.min(+P.shadowDist || 60, 50), tree3dDist: Math.min(P.tree3dDist || 90, 70), grass: Math.min(P.grass, 0.5), drawDist: Math.min(P.drawDist, 1100), dust: Math.min(P.dust, 0.6), birds: false });
+    applyPrefs();
+  } else if (!on && xrSaved) { Object.assign(P, xrSaved); xrSaved = null; applyPrefs(); }
+}
 function applyPrefs() {
   applyPixelRatio();
+  applyLook();
   if (composer && appliedAA !== P.aa) {
     const n = Math.min(+P.aa || 0, renderer.capabilities.maxSamples || 4);
     for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = n; rt.dispose(); }
@@ -2683,6 +2728,7 @@ const TOD = {
   golden: { elev: 5, az: 2.6, sun: C('#ffa860'), i: 0.75, hor: C('#f0c08e'), top: C('#5f7aa6'), horK: 0.75 },
   night: { elev: 24, az: 3.6, sun: C('#7f97d6'), i: 0.16, hor: C('#2a3550'), top: C('#070b16'), horK: 0.6 }, // moonlight, used by Survival
 };
+const _lk1 = new T.Color();
 const sunDir = new T.Vector3(); const _sunP = new T.Vector3(), _camD = new T.Vector3();
 const live = { top: new T.Color('#6f9ccc'), hor: new T.Color('#c9d6e0'), sun: new T.Color('#ffe2bd'), sunI: 3, elev: 20, az: 2.45, fog: 520, cap: 0.9, hemiS: new T.Color(), hemiG: new T.Color() };
 const _t1 = new T.Color(), _t2 = new T.Color(), _hor = new T.Color(), _sky = new T.Color();
@@ -2745,6 +2791,18 @@ function updateEnv(dt, time) {
     scene.fog.color.lerp(TOD.night.hor, nk * 0.9); hemi.color.lerp(TOD.night.hor, nk * 0.5);
   }
   renderer.toneMappingExposure = (1.0 + W.over * 0.18 + (P.tod === 'golden' ? 0.1 : 0)) * P.brightness * (1 - 0.42 * (live.night || 0));
+  if (P.look !== 'natural') {
+    // sunlit cinematic: deeper blue overhead, a warm bright horizon, clearer air, stronger warm sun, teal-tinted shade
+    const clear = (1 - W.over) * (1 - (live.night || 0)), gold = P.tod === 'golden' ? 1 : 0;
+    su.top.value.lerp(_lk1.set('#2b6fd6'), 0.32 * clear);
+    su.hor.value.lerp(gold ? _lk1.set('#ffc184') : _lk1.set('#f4dcc0'), (0.2 + gold * 0.2) * clear);
+    scene.fog.color.lerp(_lk1.set(gold ? '#f2b98a' : '#e6dccb'), 0.25 * clear);
+    scene.fog.near *= 1 - 0.35 * clear;
+    sun.color.lerp(_lk1.set(gold ? '#ffb46a' : '#fff0d6'), 0.3 * clear); sun.intensity *= 1 + 0.22 * clear;
+    hemi.color.lerp(_lk1.set('#8fd0ea'), 0.22 * clear); hemi.groundColor.lerp(_lk1.set('#7a6a3e'), 0.2);
+    scene.environmentIntensity *= 1 + 0.4 * clear;
+    renderer.toneMappingExposure *= 1 + 0.05 * clear;
+  }
   TREE_TINT.value.set(lerp(1, 1.08, sw.dust), lerp(1, 1.0, sw.dust), lerp(1, 0.86, sw.dust)).multiplyScalar(1 - W.wet * 0.15);
   GRASS_TINT.value.set(lerp(0.46, 1.08, sw.dust), lerp(0.86, 0.98, sw.dust), lerp(0.32, 0.78, sw.dust)).multiplyScalar(lerp(1, 0.92, sw.snow) * (1 - W.wet * 0.15));
   GRASS_HIDE.value = smooth(0.15, 0.8, SV.snow) * 0.985;
@@ -2756,6 +2814,7 @@ function updateEnv(dt, time) {
   U.uCloudOff.value.set(-time * windV.x * 4.5, -time * windV.z * 4.5);
   SWAY.value = P.sway ? 0.7 + W.over * 0.6 + W.rain * 0.7 + W.snow * 0.3 : 0;
   waterMat.color.copy(C('#365e59')).lerp(C('#a6c1cc'),smooth(.6,1,SV.snow));waterMat.roughness=lerp(.14,.48,smooth(.6,1,SV.snow));waterMat.normalScale.setScalar(lerp(.1,.018,SV.snow)+W.rain*.14);waterMat.envMapIntensity=.85;
+  if(P.look!=='natural'){waterMat.color.lerp(_lk1.set('#17606a'),.55*(1-smooth(.6,1,SV.snow)));waterMat.roughness*=.6;waterMat.envMapIntensity=1.25;}
   const dim = Math.max(1 - W.sunM, P.tod === 'golden' ? 0.6 : 0);
   headLight.intensity = dim > 0.5 ? 70 * dim : 0;
   const lightK = 0.45 + 0.55 * W.sunM;
@@ -3153,6 +3212,7 @@ async function boot() {
   buildRoadRamps();
   await Promise.race([Promise.all([loadTrees3D(), loadNaturePack()]), new Promise((r) => setTimeout(r, 8000))]);
   if (software) Object.assign(P, QUALITY.low, { quality: 'low', resScale: 0.6 });
+  if (IS_QUEST) Object.assign(P, QUALITY.medium, { quality: 'medium' }); // the headset's mobile GPU: a lighter start
   const saved = await Promise.race([loadSettings(), new Promise((r) => setTimeout(() => r(null), 3500))]);
   if (saved) {
     S.best = saved.best ?? null; S.bestSplits = saved.bestSplits || null; S.driftBest = saved.driftBest || 0; S.stuntBest = saved.stuntBest || 0;
@@ -3196,7 +3256,7 @@ async function boot() {
    vehicle(direction){const ids=Object.keys(VEHICLES);setPref('vehicle',ids[(ids.indexOf(P.vehicle)+direction+ids.length)%ids.length]);},
    ramp:placeRamp,rampKind:cycleRampKind,camp(){window.GOAExtension.deployCamp();}
   });
-  window.GOAXR.init({renderer,scene,camera,S,P,TX,WATER,groundY,terrainH,nearestRoad,ROADS,roadFrame,
+  window.GOAXR.init({xrPerf,renderer,scene,camera,S,P,TX,WATER,groundY,terrainH,nearestRoad,ROADS,roadFrame,
    clearInput(){for(const k in keys)keys[k]=0;for(const k in touch)touch[k]=0;},
    stop(){S.vx=S.vz=S.w=S.steer=S.vy=0;S.nitroOn=false;S.nitroFx=0;if(actx&&engineGain)engineGain.gain.setTargetAtTime(0,actx.currentTime,.1);if(actx&&windGain)windGain.gain.setTargetAtTime(.06*P.ambVol,actx.currentTime,.2);},
    restoreView(){updateCamera(0,true);queueMicrotask(()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();applyPixelRatio();resizeUniforms();}});},openSettings,travel(id){window.GOALocations.travel(id);car.position.set(S.x,S.y,S.z);car.rotation.set(0,S.yaw,0);},

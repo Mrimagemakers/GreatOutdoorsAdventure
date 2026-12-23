@@ -14,7 +14,7 @@
  function own(mesh){mesh.userData.xrOwned=true;for(const m of (Array.isArray(mesh.material)?mesh.material:[mesh.material]))if(m?.map?.isCanvasTexture)m.userData.xrOwnsMap=true;return mesh;}
  function panel(value){$('xr-panel').classList.toggle('open',value===undefined?!$('xr-panel').classList.contains('open'):value);if($('xr-panel').classList.contains('open')){api.clearInput();api.openSettings(false);window.GOALocations.close();window.GOAExtension.close();}}
  function save(){snapshot={parent:api.camera.parent,position:api.camera.position.clone(),quaternion:api.camera.quaternion.clone(),near:api.camera.near,far:api.camera.far,fov:api.camera.fov,clearColor:api.renderer.getClearColor(new T.Color()),clearAlpha:api.renderer.getClearAlpha()};api.clearInput();api.stop();api.openSettings(false);panel(false);document.body.classList.add('xr-active');$('xr-overlay').classList.add('active');}
- function restore(){
+ function restore(){try{api.xrPerf?.(false);}catch{}
   try{hitSource?.cancel();}catch{}hitSource=null;viewerSpace=localSpace=null;hitReady=false;placed=false;
   if(vignette){api.camera.remove(vignette);dispose(vignette);vignette=null;}if(gazeDot){api.camera.remove(gazeDot);dispose(gazeDot);gazeDot=null;}if(padMode){padMode=false;if(wrist)wrist.scale.setScalar(1);}padPrev=null;
   if(rig){rig.remove(api.camera);if(snapshot?.parent)snapshot.parent.add(api.camera);api.scene.remove(rig);for(const c of controllers)rig.remove(c);if(menu){rig.remove(menu);dispose(menu);}rig=null;menu=null;clickable.length=0;}
@@ -82,7 +82,7 @@
    floorSpace=true;try{localSpace=await session.requestReferenceSpace('local-floor');}catch{floorSpace=false;localSpace=await session.requestReferenceSpace('local');}
    if(session!==acquired)return;
    api.renderer.xr.setReferenceSpaceType(floorSpace?'local-floor':'local');
-   if(kind==='vr')buildVR();else if(kind==='arhunt')buildHunt();else buildAR(false);
+   if(kind==='vr'){api.xrPerf?.(true);buildVR();}else if(kind==='arhunt')buildHunt();else buildAR(false);
    await api.renderer.xr.setSession(session);if(session!==acquired)return;mode=kind;
    if(kind==='arhunt'){try{viewerSpace=await session.requestReferenceSpace('viewer');hitSource=await session.requestHitTestSource({space:viewerSpace});message('Hunt in AR: move slowly until the gold ring appears on the floor, then tap to release the animals.');}catch{hitSource=null;message('Surface detection is unavailable. Tap to release the animals a few steps ahead.');}session.addEventListener('select',huntSelect);}
    else if(kind==='vr'){setVRPlay('look');}
